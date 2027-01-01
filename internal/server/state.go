@@ -178,10 +178,11 @@ func (n *Node) state(s session) map[string]any {
 	}
 	out := map[string]any{
 		"me": s.who, "lang": n.langLocked(s), "tour": n.tourLocked(s), "local": s.local, "host": self, "setup": n.cfg.Workspace == "", "problem": n.problem,
-		"devices": devs, "files": files, "trash": trash, "transfer": moving, "full": n.full, "lanError": n.lanErr,
+		"devices": devs, "files": files, "trash": trash, "transfer": moving, "full": n.full, "lanError": n.lanErr, "version": n.opt.Version,
 	}
 	if s.local {
 		out["workspace"] = n.cfg.Workspace
+		out["update"], out["autoUpdate"] = n.up.View(), !n.cfg.ManualUpdate
 		out["linked"] = n.members() > 0
 		found := []map[string]string{}
 		for id, b := range n.found {

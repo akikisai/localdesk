@@ -39,8 +39,14 @@ func known(p *pc, tok string) bool {
 func startPC(t *testing.T, name string) *pc { return startPCWith(t, name, nil) }
 
 func startPCWith(t *testing.T, name string, mac func(string) string) *pc {
+	return startPCOpt(t, name, func(o *Options) { o.MAC = mac })
+}
+
+func startPCOpt(t *testing.T, name string, set func(*Options)) *pc {
 	t.Helper()
-	n, err := New(Options{MAC: mac, Home: t.TempDir(), Bind: "127.0.0.1", HTTPSPorts: []string{"0"}, HTTPPorts: []string{"0"}, LocalPort: "0", Quiet: true, Tick: 60 * time.Millisecond})
+	opt := Options{Home: t.TempDir(), Bind: "127.0.0.1", HTTPSPorts: []string{"0"}, HTTPPorts: []string{"0"}, LocalPort: "0", Quiet: true, Tick: 60 * time.Millisecond}
+	set(&opt)
+	n, err := New(opt)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -5,14 +5,16 @@ cd "$(dirname "$0")/.."
 go() { mise exec go@1.27.3 -- go "$@"; }
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
+# 版を入れない組み立ては開発用で、更新を確認しない。
+ver="-X localdesk/internal/update.Version=${VERSION:-}"
 mkdir -p dist
 
 app="$work/LocalDesk.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$work/icon.iconset"
 for a in arm64 amd64; do
-  CGO_ENABLED=0 GOOS=darwin GOARCH=$a go build -trimpath -ldflags "-s -w" -o "$work/s-$a" ./cmd/localdesk &
+  CGO_ENABLED=0 GOOS=darwin GOARCH=$a go build -trimpath -ldflags "-s -w $ver" -o "$work/s-$a" ./cmd/localdesk &
 done
-CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -H windowsgui" -o "$work/LocalDesk.exe" ./cmd/localdesk &
+CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -H windowsgui $ver" -o "$work/LocalDesk.exe" ./cmd/localdesk &
 swiftc -O -target arm64-apple-macos12 -o "$work/w-arm64" packaging/mac/main.swift &
 swiftc -O -target x86_64-apple-macos12 -o "$work/w-amd64" packaging/mac/main.swift &
 for p in $(jobs -p); do wait "$p"; done

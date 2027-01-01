@@ -57,9 +57,10 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDelegate
       h.readabilityHandler = nil
       DispatchQueue.main.async { self?.web.load(URLRequest(url: u)) }
     }
-    server.terminationHandler = { [weak self] _ in
+    server.terminationHandler = { [weak self] p in
       DispatchQueue.main.async {
         guard let self, !self.quitting else { return }
+        if p.terminationReason == .exit, p.terminationStatus == 75 { return self.reopen() }
         let a = NSAlert()
         a.messageText = self.say("LocalDesk を続行できません", "LocalDesk can’t continue", "LocalDesk 无法继续运行")
         a.informativeText = self.say("アプリを再起動してください。解決しない場合は、次のログを確認してください。", "Restart the app. If the problem continues, check this log: ", "请重新启动应用。如果仍未解决，请查看日志：") + "~/Library/Application Support/LocalDesk/localdesk.log"
@@ -70,6 +71,20 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDelegate
     do { try server.run() } catch {
       NSAlert(error: error).runModal()
       NSApp.terminate(nil)
+    }
+  }
+
+  // 本体がアプリを新しい版に入れ替えて終わったので、新しい方を開いてから終わる。
+  func reopen() {
+    quitting = true
+    let c = NSWorkspace.OpenConfiguration()
+    c.createsNewApplicationInstance = true
+    c.environment = ProcessInfo.processInfo.environment.filter { $0.key.hasPrefix("LOCALDESK_") && $0.key != "LOCALDESK_PARENT" }
+    NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: c) { _, e in
+      DispatchQueue.main.async {
+        if let e { NSAlert(error: e).runModal() }
+        NSApp.terminate(nil)
+      }
     }
   }
 

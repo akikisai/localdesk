@@ -110,6 +110,7 @@ async function load() {
     setOffline(false);
     if (S.lang !== chosen()) { useLang(S.lang); repaint(); }
     render();
+    checkVersion();
   } catch (e) {
     if (S) setOffline(true);
     else $('content').replaceChildren(el('div', { class: 'empty' }, el('b', {}, e.message), el('button', { class: 'btn', onclick: () => location.reload() }, T('再試行'))));
@@ -259,9 +260,42 @@ function renderBar(seg, down) {
     el('span', {}, offline ? T('オフライン') : S.transfer ? T('同期中') : S.devices.some(d => d.pc && !d.self) ? T('同期済み') : ''));
 }
 
+// PC が新しい版に変わったら、画面も読み込み直してそろえる。作業の途中なら、終わるまで待つ。
+let shown;
+function checkVersion() {
+  if (shown === undefined) {
+    shown = S.version;
+    if (!S.local || !shown) return;
+    if (localStorage.version && localStorage.version !== shown) toast(T('LocalDesk {0} に更新しました', shown));
+    localStorage.version = shown;
+  } else if (shown !== S.version && !ups.length && !docs.active() && !$('dlg').open && !ui.editing) location.reload();
+}
+
+const install = () => attempt(async () => {
+  if (ups.length) throw new Error(T('アップロードが終わってから、もう一度お試しください'));
+  delete localStorage.later;
+  await api('/api/update/install', {});
+});
+
+function updateNote() {
+  const u = S.update;
+  if (!u) return null;
+  if (u.state === 'restart') return el('div', { class: 'note' }, el('div', { class: 'grow' }, T('LocalDesk を開き直します'), el('small', {}, T('数秒で新しいバージョンの画面に変わります。'))));
+  if (u.state === 'download') return el('div', { class: 'note' }, el('div', { class: 'grow' }, T('バージョン {0} をダウンロードしています', u.latest), el('small', {}, T('終わると、LocalDesk が自動で開き直します。'))),
+    el('div', { class: 'bar', style: 'width:130px' }, el('i', { style: 'width:' + (u.total > 0 ? Math.min(100, u.done / u.total * 100) : 0) + '%' })));
+  if (u.error) return el('div', { class: 'note warn' }, el('div', { class: 'grow' }, T('更新できませんでした'), el('small', {}, said(u.error))), el('button', { class: 'btn', onclick: install }, T('再試行')));
+  if (!u.latest || localStorage.later === u.latest) return null;
+  return el('div', { class: 'note' }, el('div', { class: 'grow' }, T('新しいバージョン {0} があります', u.latest), el('small', {}, T('更新すると、LocalDesk が一度閉じて開き直します。ファイルと接続はそのまま残ります。'))),
+    el('button', { class: 'btn', onclick: () => { localStorage.later = u.latest; renderNotice(); } }, T('あとで')), el('button', { class: 'btn go', onclick: install }, T('更新')));
+}
+
 function renderNotice() {
   const out = [];
-  if (offline) {
+  const up = updateNote();
+  if (up) out.push(up);
+  if (offline && S.update?.state === 'restart') {
+    // 開き直す間はつながらない。
+  } else if (offline) {
     out.push(el('div', { class: 'note warn' }, el('div', { class: 'grow' }, T('PC に接続できません'), el('small', {}, T('PC が起動していて、同じ Wi-Fi に接続されているか確認してください。接続が戻ると自動で更新されます。')))));
   } else if (S.problem === 'missing') {
     out.push(el('div', { class: 'note warn' }, el('div', { class: 'grow' }, T('共有フォルダが見つかりません'), el('small', {}, S.local ? T('{0} を元の場所に戻すと再開します。ほかの PC のファイルは削除されません。', S.workspace) : T('PC の画面で確認してください。'))),
@@ -1427,6 +1461,25 @@ function folderField(value, hint) {
   return { box, inp };
 }
 
+// 設定の「バージョン」。確認した結果を、その場に出す。
+function versionField() {
+  const info = el('span', { class: 'sub' }), act = el('div', { class: 'ver' });
+  const draw = note => {
+    const v = S.update.latest;
+    info.textContent = note || (v ? T('新しいバージョン {0} があります', v) : S.version ? '' : T('開発版のため、更新を確認しません。'));
+    act.replaceChildren(el('span', { class: 'grow' }, 'LocalDesk ' + (S.version || T('開発版'))), ...(!S.version ? [] : [v
+      ? el('button', { class: 'btn go', type: 'button', onclick: () => { $('dlg').close(); install(); } }, T('更新'))
+      : el('button', { class: 'btn', type: 'button', onclick: async e => {
+        e.target.disabled = true;
+        try { S.update = await api('/api/update/check', {}); draw(S.update.latest ? '' : T('最新のバージョンです。')); renderNotice(); } catch (x) { draw(x.message); }
+      } }, T('更新を確認'))]));
+  };
+  draw();
+  const auto = el('input', { type: 'checkbox', checked: S.autoUpdate });
+  return { auto, box: el('div', { class: 'field' }, el('b', {}, T('バージョン')), act, info,
+    S.version ? el('label', { class: 'sw' }, auto, el('span', {}, T('新しいバージョンを自動で確認'), el('small', {}, T('配布元の GitHub に最新のバージョンを問い合わせます。ファイルやデバイスの情報は送りません。')))) : null) };
+}
+
 function settings() {
   const name = el('input', { class: 'text', value: S.host.name, maxLength: 40 });
   const f = folderField(S.workspace, T('変更すると、現在のファイルは新しい場所にコピーされます。元のフォルダは残ります。'));
@@ -1434,6 +1487,7 @@ function settings() {
   const me = S.devices.find(d => d.self);
   const auto = el('input', { type: 'checkbox', checked: me.autoCopy });
   const others = S.devices.filter(d => !d.self);
+  const v = versionField();
   form(T('設定'), [
     el('label', { class: 'field' }, el('b', {}, T('この PC の名前')), name), f.box, l.box,
     el('label', { class: 'sw' }, auto, el('span', {}, T('ほかのデバイスのファイルを、この PC にも保存'), el('small', {}, T('オフにすると一覧だけを表示し、開くときに取得します。')))),
@@ -1441,9 +1495,11 @@ function settings() {
       d.pc ? null : el('button', { class: 'btn', type: 'button', onclick: () => renameDevice(d) }, T('名前を変更')),
       d.pc && d.online ? null : el('button', { class: 'btn bad', type: 'button', onclick: () => ask(T('登録を解除'), d.pc ? T('「{0}」の登録を解除します。この PC が次に起動すると、再び一覧に表示されます。完全に解除するには、その PC の設定で「Desk から抜ける」を選択してください。', d.name) : T('「{0}」の登録を解除します。このデバイスからはアクセスできなくなります。追加したファイルは残ります。', d.name), T('登録解除'), () => api('/api/devices/remove', { ID: d.id }), true) }, T('登録解除')))))) : null,
     el('div', { class: 'field' }, el('b', {}, T('使い方の案内')), el('div', {}, el('button', { class: 'btn', type: 'button', onclick: () => { $('dlg').close(); startTour(); } }, T('案内をもう一度見る'))), el('span', { class: 'sub' }, T('画面の各部分を、吹き出しで順に説明します。'))),
+    v.box,
     S.linked ? el('div', {}, el('button', { class: 'btn bad', type: 'button', onclick: () => ask(T('Desk から抜ける'), T('この PC は Desk から抜け、ほかの PC と iPhone から切り離されます。ファイルはこの PC に残ります。iPhone を再び接続するには、証明書の再インストールが必要です。'), T('抜ける'), async () => { await api('/api/group/leave', {}); toast(T('Desk から抜けました')); }, true) }, T('Desk から抜ける'))) : null,
   ].filter(Boolean), T('保存'), async () => {
     await api('/api/settings', { Name: name.value, Workspace: f.inp.value === S.workspace ? '' : f.inp.value, AutoCopy: auto.checked });
+    if (v.auto.checked !== S.autoUpdate) await api('/api/update/auto', { On: v.auto.checked });
     await saveLanguage(l.sel.value);
     toast(T('設定を保存しました'));
   });

@@ -18,6 +18,7 @@ import (
 )
 
 func (n *Node) ownerRoutes(mux *http.ServeMux) {
+	n.updateRoutes(mux)
 	mux.HandleFunc("POST /api/invite", func(w http.ResponseWriter, r *http.Request) {
 		addrs := lanAddrs()
 		if len(addrs) == 0 && n.opt.Bind == "" {

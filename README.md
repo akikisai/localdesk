@@ -57,7 +57,7 @@ Windows 在 PowerShell 或命令提示符里运行：
 powershell -c "irm https://raw.githubusercontent.com/akikisai/localdesk/main/install.ps1 | iex"
 ```
 
-运行后会自动安装并启动。再运行一次同样的命令，就会更新到最新版。
+运行后会自动安装并启动。
 iPhone 不需要安装 App，用相机扫描电脑上显示的二维码，再添加用于加密通信的证书即可。
 
 1. 在电脑上设置名称和保存文件夹
@@ -69,6 +69,27 @@ Desk 是已连接的设备共同使用的共享文件夹。没有主电脑之分
 首次启动时会用气泡提示依次介绍用法，之后也可以从“使用指南”再次查看。
 
 详细步骤请看[使用说明](docs/guide.zh-CN.md)。
+
+## 更新
+
+有新版本时，窗口上方会出现提示，点击“更新”即可。
+LocalDesk 会在几秒后重新打开，文件和已连接的设备都会保留。也可以在“设置”里点击“检查更新”。
+
+1.1.0 及以前的版本没有这个按钮，请用命令更新。按钮更新失败时，也可以用同样的命令。
+
+Mac 在“终端”里运行：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/akikisai/localdesk/main/install.sh | bash
+```
+
+Windows 在 PowerShell 或命令提示符里运行：
+
+```powershell
+powershell -c "irm https://raw.githubusercontent.com/akikisai/localdesk/main/install.ps1 | iex"
+```
+
+每台电脑需要分别更新，iPhone 不需要任何操作。
 
 ## 卸载
 
@@ -104,6 +125,7 @@ powershell -c "irm https://raw.githubusercontent.com/akikisai/localdesk/main/uni
 | 手机 | iPhone（用 Safari 登记，之后也可以用 Chrome） |
 | 保存位置 | “文稿”（Windows 为“文档”）里的 `LocalDesk`，可以改成其他文件夹 |
 | 通信 | 只在同一个 Wi-Fi 内进行，用 HTTPS 加密 |
+| 检查更新 | 向 GitHub 查询最新版本，不发送文件或设备的信息，可以在设置中关闭 |
 | 登记 | 只有输入了电脑上所显示数字的设备才能使用 |
 | 文档预览 | PDF 需要 Mac 或 Windows 正在运行；Word、Excel、PowerPoint、Pages、Numbers、Keynote 需要 Mac 正在运行 |
 | 同步时间 | 两台电脑都开着的时候 |

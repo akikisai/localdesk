@@ -57,7 +57,7 @@ Windows, in PowerShell or Command Prompt:
 powershell -c "irm https://raw.githubusercontent.com/akikisai/localdesk/main/install.ps1 | iex"
 ```
 
-This installs the app and starts it. Run the same command again to update.
+This installs the app and starts it.
 The iPhone needs no app. Scan the QR code shown on your PC and add the certificate that encrypts the connection.
 
 1. On the PC, choose a name and a folder
@@ -69,6 +69,27 @@ A Desk is a shared folder that all your connected devices use together. No PC is
 A short tour points out each part of the screen the first time. Open it again from "How to use".
 
 See the [guide](docs/guide.en.md) for the full steps.
+
+## Update
+
+When a new version is out, a notice appears at the top of the window. Click "Update".
+LocalDesk reopens in a few seconds and keeps your files and linked devices. You can also use "Check for updates" in Settings.
+
+Versions up to 1.1.0 do not have this button, so update them with the command. Use the same command if the button does not work.
+
+Mac, in Terminal:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/akikisai/localdesk/main/install.sh | bash
+```
+
+Windows, in PowerShell or Command Prompt:
+
+```powershell
+powershell -c "irm https://raw.githubusercontent.com/akikisai/localdesk/main/install.ps1 | iex"
+```
+
+Update each PC separately. There is nothing to do on the iPhone.
 
 ## Uninstall
 
@@ -104,6 +125,7 @@ Your files live in a normal folder on each PC and stay there even if you remove 
 | Phones | iPhone (register in Safari, then use Safari or Chrome) |
 | Folder | `LocalDesk` inside Documents. You can pick another folder |
 | Network | Stays inside your Wi-Fi, encrypted with HTTPS |
+| Update check | Asks GitHub for the latest version. Sends nothing about your files or devices, and can be turned off in Settings |
 | Access | Only devices that entered the number shown on your PC |
 | Document preview | PDF needs a Mac or Windows PC running. Word, Excel, PowerPoint, Pages, Numbers and Keynote need a Mac running |
 | Sync | Runs while both PCs are on |

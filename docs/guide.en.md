@@ -106,6 +106,16 @@ Change it in "Settings" on a PC, or with "Language" in the menu on the iPhone. E
 The first time you open LocalDesk, a tour dims the screen and points out one part at a time.
 Press Esc or "Skip" to end it, and open it again from "How to use" on the left, or from "Show the tour again" in "Settings" on a PC.
 
+## Updating
+
+LocalDesk checks for a new version when it starts and every half day after that, and shows a notice at the top of the window when it finds one.
+Click "Update" to download the new version, verify it, replace the app and reopen it. If anything fails, you keep using the version you have.
+
+- "Later" hides the notice until the next version. To update before then, open "Version" in Settings
+- Turn off "Check for new versions automatically" in Settings to stop contacting GitHub
+- Update each PC separately. Syncing keeps working while the versions differ
+- If you are asked to allow incoming connections after an update, click Allow
+
 ## Good to know
 
 - Closing: on the Mac, the app keeps running after you close the window and stops when you quit. On Windows, it stops when you close the window

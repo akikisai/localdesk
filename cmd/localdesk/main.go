@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"runtime"
@@ -15,6 +16,7 @@ import (
 
 	"localdesk/internal/platform"
 	"localdesk/internal/server"
+	"localdesk/internal/update"
 )
 
 func env(k, def string) string {
@@ -23,6 +25,9 @@ func env(k, def string) string {
 	}
 	return def
 }
+
+// exitUpdated は、更新を終えたので開き直してほしいと、Mac の窓のアプリに伝える終了の番号。
+const exitUpdated = 75
 
 func main() {
 	base, err := os.UserConfigDir()
@@ -36,7 +41,14 @@ func main() {
 	if f, err := os.OpenFile(filepath.Join(home, "localdesk.log"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600); err == nil {
 		log.SetOutput(f)
 	}
+	exe, err := os.Executable()
+	if err != nil {
+		log.Fatal(err)
+	}
 	opt := server.Options{
+		Version:    update.Version,
+		UpdateFrom: os.Getenv("LOCALDESK_UPDATE"),
+		Exe:        exe,
 		Home:       home,
 		Bind:       env("LOCALDESK_BIND", ""),
 		HTTPSPorts: strings.Split(env("LOCALDESK_HTTPS", "443,8443,47843"), ","),
@@ -91,6 +103,17 @@ func main() {
 			sig <- os.Interrupt
 		}()
 	}
-	<-sig
-	stop()
+	select {
+	case <-sig:
+		stop()
+	case <-n.Updated():
+		platform.CloseWindow()
+		stop()
+		if runtime.GOOS != "windows" {
+			os.Exit(exitUpdated)
+		}
+		if err := exec.Command(n.App()).Start(); err != nil {
+			log.Fatal(err)
+		}
+	}
 }

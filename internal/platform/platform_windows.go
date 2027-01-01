@@ -10,7 +10,9 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
+	"time"
 	"unsafe"
 
 	"localdesk/internal/media"
@@ -103,6 +105,37 @@ func Reveal(p string, selectIt bool) error {
 
 func OSThumb(context.Context, *os.File, string, string, int) error { return media.ErrNoThumb }
 
+// 開いている窓。更新で起動し直すときに閉じる。
+var (
+	windowMu sync.Mutex
+	window   *os.Process
+	closing  bool
+)
+
+func windowProfile() string { return filepath.Join(os.Getenv("LocalAppData"), "LocalDesk", "window") }
+
+// windowOpen は、専用のプロファイルの Edge が動いているかを返す。Edge は動いている間だけ lockfile を置く。
+func windowOpen() bool {
+	_, err := os.Stat(filepath.Join(windowProfile(), "lockfile"))
+	return err == nil
+}
+
+// CloseWindow は、OpenWindow で開いた窓を閉じ、終わりきるまで待つ。
+func CloseWindow() {
+	windowMu.Lock()
+	closing = true
+	if window != nil {
+		window.Kill()
+	}
+	windowMu.Unlock()
+	for range 50 {
+		if !windowOpen() {
+			return
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
 // OpenWindow は、Edge をアプリの窓として開き、閉じられるまで待つ。
 // 専用のプロファイルを使うので、普段の Edge が開いていても窓を閉じたことが分かる。
 func OpenWindow(url string) bool {
@@ -111,9 +144,31 @@ func OpenWindow(url string) bool {
 		if _, err := os.Stat(exe); err != nil {
 			continue
 		}
-		profile := filepath.Join(os.Getenv("LocalAppData"), "LocalDesk", "window")
-		c := exec.Command(exe, "--app="+url, "--user-data-dir="+profile, "--no-first-run", "--no-default-browser-check", "--window-size=1180,780")
-		if c.Run() == nil {
+		c := exec.Command(exe, "--app="+url, "--user-data-dir="+windowProfile(), "--no-first-run", "--hide-crash-restore-bubble", "--no-default-browser-check", "--window-size=1180,780")
+		windowMu.Lock()
+		if closing {
+			windowMu.Unlock()
+			return false
+		}
+		err := c.Start()
+		if err == nil {
+			window = c.Process
+		}
+		windowMu.Unlock()
+		if err == nil {
+			err = c.Wait()
+		}
+		windowMu.Lock()
+		stop := closing
+		windowMu.Unlock()
+		if stop {
+			return false
+		}
+		if err == nil {
+			// 前の窓が残っていると、そちらに引き継いですぐに終わる。すべて閉じるまで待つ。
+			for windowOpen() {
+				time.Sleep(time.Second)
+			}
 			return true
 		}
 	}

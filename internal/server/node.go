@@ -2,6 +2,7 @@
 package server
 
 import (
+	"context"
 	"crypto/tls"
 	"encoding/json"
 	"errors"
@@ -21,6 +22,7 @@ import (
 	"localdesk/internal/ids"
 	"localdesk/internal/platform"
 	"localdesk/internal/store"
+	"localdesk/internal/update"
 )
 
 // Client は、ブラウザーで参加する端末を表す。全 PC で共有し、どの PC につないでも通るようにする。
@@ -58,6 +60,8 @@ type Config struct {
 	Clients    map[string]*Client `json:"clients"`
 	LocalToken string             `json:"localToken"`
 	CertGiven  bool               `json:"certGiven"`
+	// 自動で確認する方を既定にするため、しないことを記録する。
+	ManualUpdate bool `json:"manualUpdate,omitempty"`
 }
 
 // Options は、テストで 1 台の中に複数の PC を立てるために差し替える値を持つ。
@@ -70,6 +74,9 @@ type Options struct {
 	Quiet      bool // 自動検出の送受信をしない
 	Tick       time.Duration
 	MAC        func(ip string) string
+	Version    string // 空なら更新を確認しない
+	UpdateFrom string // 更新の配布元。空なら公開しているリポジトリ
+	Exe        string
 }
 
 type peerState struct {
@@ -131,6 +138,8 @@ type Node struct {
 	once  sync.Once
 	loops sync.WaitGroup // 裏で回り続ける処理。終わるときに待つ
 	ended chan struct{}  // 後始末まで終わると閉じる
+	ctx   context.Context
+	up    *update.Updater
 }
 
 func kindOfPC() string {
@@ -158,6 +167,7 @@ func New(opt Options) (*Node, error) {
 	}
 	n := &Node{ended: make(chan struct{}), seenIP: map[string]string{}, retry: map[string]*retry{}, opt: opt, started: store.NowMs(), epoch: ids.New(8), peers: map[string]*peerState{}, found: map[string]*beacon{},
 		hub: newHub(), poke: make(chan struct{}, 1), quit: make(chan struct{})}
+	n.ctx, n.up = quitContext(n.quit), newUpdater(opt, n.hub.notify)
 	b, err := os.ReadFile(filepath.Join(opt.Home, "config.json"))
 	switch {
 	case err == nil:
@@ -297,6 +307,7 @@ func (n *Node) Start() error {
 	n.loops.Go(n.scanLoop)
 	n.loops.Go(n.syncLoop)
 	n.loops.Go(n.fetchLoop)
+	n.loops.Go(n.updateLoop)
 	return nil
 }
 

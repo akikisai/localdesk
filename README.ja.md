@@ -57,7 +57,7 @@ Windows の PowerShell かコマンドプロンプトで流す。
 powershell -c "irm https://raw.githubusercontent.com/akikisai/localdesk/main/install.ps1 | iex"
 ```
 
-アプリが入って起動する。同じコマンドをもう一度流すと、最新版に更新される。
+アプリが入って起動する。
 iPhone にアプリは入れない。PC の画面に出る QR コードをカメラで読み、通信を暗号化するための証明書だけを入れる。
 
 1. 起動した PC で、名前と保存するフォルダを決める
@@ -69,6 +69,27 @@ Desk は、つないだデバイスで一緒に使う共有フォルダを指す
 初めて開いたときは吹き出しの案内が出て、あとから「使い方」でもう一度見られる。
 
 手順の詳細は [使い方](docs/guide.ja.md) にある。
+
+## 更新
+
+新しいバージョンが出ると画面の上に知らせが出るので、「更新」を押す。
+LocalDesk が数秒で開き直し、ファイルとデバイスの登録はそのまま残る。「設定」の「更新を確認」からも更新できる。
+
+1.1.0 までのバージョンにはこのボタンが無いので、コマンドで更新する。ボタンで更新できなかったときも、同じコマンドを使う。
+
+Mac のターミナルで流す。
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/akikisai/localdesk/main/install.sh | bash
+```
+
+Windows の PowerShell かコマンドプロンプトで流す。
+
+```powershell
+powershell -c "irm https://raw.githubusercontent.com/akikisai/localdesk/main/install.ps1 | iex"
+```
+
+更新は PC ごとに行う。iPhone での操作は不要だ。
 
 ## 削除
 
@@ -104,6 +125,7 @@ PC にはアプリを入れ、iPhone はブラウザーで `https://localdesk.lo
 | スマホ | iPhone（登録は Safari、そのあとは Chrome でも使える） |
 | 保存先 | 書類の中の `LocalDesk`。別のフォルダにも変えられる |
 | 通信 | 同じ Wi-Fi の中だけで、HTTPS で暗号化する |
+| 更新の確認 | GitHub に最新のバージョンを問い合わせる。ファイルやデバイスの情報は送らず、設定で止められる |
 | 登録 | PC に出る番号を入力したデバイスだけが使える |
 | 閲覧できる書類 | PDF は Mac か Windows、Word、Excel、PowerPoint、Pages、Numbers、Keynote は Mac が起動しているときに開ける |
 | 同期する時間 | 両方の PC が起動している間 |

@@ -230,6 +230,8 @@ dialog .foot{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 .field{display:grid;gap:5px}
 .field>b{font-weight:600}
 .field .row{display:flex;gap:8px}
+.ver{display:flex;align-items:center;gap:8px;min-height:38px}
+.ver .grow{flex:1}
 .text{height:38px;border:1px solid #c3ccd9;border-radius:7px;padding:0 11px;background:#fff;width:100%;min-width:0}
 .box{background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:11px 13px}
 .code{font-size:36px;font-weight:600;letter-spacing:.12em;text-align:center;font-variant-numeric:tabular-nums;line-height:1.3}
