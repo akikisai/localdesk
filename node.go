@@ -34,6 +34,7 @@ type Client struct {
 	Revoked   bool   `json:"revoked,omitempty"`
 	Main      string `json:"main,omitempty"` // 同じ機器の、まとめた先の登録
 	Seen      string `json:"seen,omitempty"` // どの機器から来たか
+	Lang      string `json:"lang,omitempty"` // 選んだ表示言語
 }
 
 type Peer struct {
@@ -49,6 +50,7 @@ type Config struct {
 	Name       string             `json:"name"`
 	Workspace  string             `json:"workspace"`
 	AutoCopy   bool               `json:"autoCopy"`
+	Lang       string             `json:"lang,omitempty"`
 	Group      Group              `json:"group"`
 	Peers      map[string]*Peer   `json:"peers"`
 	Clients    map[string]*Client `json:"clients"`
@@ -87,6 +89,11 @@ type transfer struct {
 	Left  int    `json:"left"`
 }
 
+type retry struct {
+	until time.Time
+	tries int
+}
+
 type Node struct {
 	opt     Options
 	started int64
@@ -100,6 +107,9 @@ type Node struct {
 	found   map[string]*beacon
 	seenIP  map[string]string // 登録 → 最後に来た IP アドレス
 	xfer    *transfer
+	retry   map[string]*retry // 取り込めなかった中身と、次に試す時刻
+	full    int               // 空き容量が足りずに取り込めていない件数
+	working atomic.Int64
 	cert    *tls.Certificate
 	certKey string
 	invite  *invite
@@ -112,11 +122,13 @@ type Node struct {
 	lanUp               bool
 	lanErr              string
 
-	me   atomic.Pointer[Origin] // Store がロック中にも読む、この PC の写し
-	hub  *hub
-	poke chan struct{}
-	quit chan struct{}
-	once sync.Once
+	me    atomic.Pointer[Origin] // Store がロック中にも読む、この PC の写し
+	hub   *hub
+	poke  chan struct{}
+	quit  chan struct{}
+	once  sync.Once
+	loops sync.WaitGroup // 裏で回り続ける処理。終わるときに待つ
+	ended chan struct{}  // 後始末まで終わると閉じる
 }
 
 func kindOfPC() string {
@@ -142,13 +154,24 @@ func newNode(opt Options) (*Node, error) {
 	if opt.MAC == nil {
 		opt.MAC = macOf
 	}
-	n := &Node{seenIP: map[string]string{}, opt: opt, started: nowMs(), epoch: randID(8), peers: map[string]*peerState{}, found: map[string]*beacon{},
+	n := &Node{ended: make(chan struct{}), seenIP: map[string]string{}, retry: map[string]*retry{}, opt: opt, started: nowMs(), epoch: randID(8), peers: map[string]*peerState{}, found: map[string]*beacon{},
 		hub: newHub(), poke: make(chan struct{}, 1), quit: make(chan struct{})}
 	b, err := os.ReadFile(filepath.Join(opt.Home, "config.json"))
 	switch {
 	case err == nil:
-		if err := json.Unmarshal(b, &n.cfg); err != nil {
-			return nil, err
+		if err := json.Unmarshal(b, &n.cfg); err != nil || n.cfg.ID == "" {
+			// 書き込みの途中で電源が切れたときは、前に起動できたときの設定に戻す。
+			log.Println("設定を読めないため、控えに戻します:", err)
+			os.Rename(filepath.Join(opt.Home, "config.json"), filepath.Join(opt.Home, "config.json.broken"))
+			n.cfg = Config{}
+			old, berr := os.ReadFile(filepath.Join(opt.Home, "config.json.bak"))
+			if berr != nil || json.Unmarshal(old, &n.cfg) != nil || n.cfg.ID == "" {
+				g, err := newGroup()
+				if err != nil {
+					return nil, err
+				}
+				n.cfg = Config{ID: randID(8), Name: defaultName(), AutoCopy: true, Group: g}
+			}
 		}
 	case errors.Is(err, fs.ErrNotExist):
 		g, err := newGroup()
@@ -169,6 +192,9 @@ func newNode(opt Options) (*Node, error) {
 	if err := n.save(); err != nil {
 		return nil, err
 	}
+	if b, err := os.ReadFile(filepath.Join(opt.Home, "config.json")); err == nil {
+		writeFileSync(filepath.Join(opt.Home, "config.json.bak"), b)
+	}
 	if n.cfg.Workspace != "" {
 		// フォルダが消えているときに黙って作り直すと、空の共有フォルダとして扱われてしまう。
 		if _, err := os.Stat(filepath.Join(n.cfg.Workspace, metaDir)); err != nil {
@@ -187,10 +213,44 @@ func (n *Node) save() error {
 		return err
 	}
 	p := filepath.Join(n.opt.Home, "config.json")
-	if err := os.WriteFile(p+".new", b, 0o600); err != nil {
+	return writeFileSync(p, b)
+}
+
+// writeFileSync は、書き切ってから入れ替える。途中で電源が切れても、前の中身か新しい中身のどちらかが残る。
+func writeFileSync(p string, b []byte) error {
+	f, err := os.OpenFile(p+".new", os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(b)
+	if err == nil {
+		err = f.Sync()
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
 		return err
 	}
 	return os.Rename(p+".new", p)
+}
+
+// busy は、ファイルを送り受けしている間、PC が自動でスリープしないようにする。戻り値を呼ぶと終わる。
+func (n *Node) busy() func() {
+	if n.working.Add(1) == 1 && !n.opt.Quiet {
+		go func() {
+			for n.working.Load() > 0 {
+				stayAwake()
+				select {
+				case <-n.quit:
+					return
+				case <-time.After(30 * time.Second):
+				}
+			}
+		}()
+	}
+	var once sync.Once
+	return func() { once.Do(func() { n.working.Add(-1) }) }
 }
 
 func (n *Node) self() Origin {
@@ -221,6 +281,10 @@ func (n *Node) openWorkspace(dir string) error {
 	}
 	n.store = st
 	n.problem = ""
+	n.retry = map[string]*retry{}
+	// 開いた記録が前と同じとは限らないので、ほかの PC とは、どちらの向きも最初から受け取り直す。
+	n.epoch = randID(8)
+	n.peers = map[string]*peerState{}
 	return nil
 }
 
@@ -244,9 +308,9 @@ func (n *Node) Start() error {
 	if n.cfg.Workspace != "" {
 		n.startLAN()
 	}
-	go n.scanLoop()
-	go n.syncLoop()
-	go n.fetchLoop()
+	n.loops.Go(n.scanLoop)
+	n.loops.Go(n.syncLoop)
+	n.loops.Go(n.fetchLoop)
 	return nil
 }
 
@@ -261,16 +325,19 @@ func (n *Node) Stop() {
 		}
 		// 通信を見張るソフトが入った PC では、閉じる処理が数秒待たされることがある。
 		// 記録は保存し終えているので、待たずに終わらせる。
-		done := make(chan struct{})
 		go func() {
 			n.sayBye()
 			for _, s := range srv {
 				s.Close()
 			}
-			close(done)
+			n.loops.Wait()
+			if st != nil {
+				st.Flush()
+			}
+			close(n.ended)
 		}()
 		select {
-		case <-done:
+		case <-n.ended:
 		case <-time.After(500 * time.Millisecond):
 		}
 	})

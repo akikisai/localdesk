@@ -21,7 +21,7 @@ import (
 var (
 	errNoThumb = errors.New("縮小版を作れません")
 	thumbSlots = make(chan struct{}, 3)
-	noThumb    sync.Map // 作れなかったものを、表示のたびに試し直さない
+	noThumb    sync.Map // 作れなかったものと、次に試してよい時刻。表示のたびには試し直さない
 )
 
 func thumbable(ext string) bool {
@@ -44,7 +44,7 @@ func (n *Node) localThumb(hash, ext string, large bool) (string, error) {
 	if _, err := os.Stat(out); err == nil {
 		return out, nil
 	}
-	if _, bad := noThumb.Load(hash + suffix); bad {
+	if until, bad := noThumb.Load(hash + suffix); bad && time.Now().Before(until.(time.Time)) {
 		return "", errNoThumb
 	}
 	st := n.getStore()
@@ -66,14 +66,19 @@ func (n *Node) localThumb(hash, ext string, large bool) (string, error) {
 	}
 	tmp := filepath.Join(dir, randID(8)+".tmp.jpg")
 	defer os.Remove(tmp)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
 	err = goThumb(f, tmp, size)
 	if err != nil {
-		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-		defer cancel()
 		err = osThumb(ctx, f, ext, tmp, size)
 	}
 	if err != nil {
-		noThumb.Store(hash+suffix, true)
+		// PC が混んでいて間に合わなかっただけなら、すぐに試し直す。
+		wait := time.Hour
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			wait = time.Minute
+		}
+		noThumb.Store(hash+suffix, time.Now().Add(wait))
 		return "", errNoThumb
 	}
 	return out, os.Rename(tmp, out)

@@ -16,11 +16,15 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDelegate
   var activity: NSObjectProtocol?
   var quitting = false
   var saved: [ObjectIdentifier: URL] = [:]
+  // 画面が決めた言語が届くまでは、Mac の言語に合わせる。
+  var lang = Locale.preferredLanguages.lazy.compactMap { l in ["ja", "en", "zh"].first { l.hasPrefix($0) } }.first ?? "en"
+  func say(_ ja: String, _ en: String, _ zh: String) -> String { lang == "ja" ? ja : lang == "zh" ? zh : en }
 
   func applicationDidFinishLaunching(_ n: Notification) {
     buildMenu()
     let conf = WKWebViewConfiguration()
     conf.userContentController.add(self, name: "drag")
+    conf.userContentController.add(self, name: "lang")
     web = Web(frame: .zero, configuration: conf)
     web.uiDelegate = self
     web.navigationDelegate = self
@@ -57,8 +61,8 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDelegate
       DispatchQueue.main.async {
         guard let self, !self.quitting else { return }
         let a = NSAlert()
-        a.messageText = "LocalDesk を続行できません"
-        a.informativeText = "アプリを再起動してください。解決しない場合は、次のログを確認してください。~/Library/Application Support/LocalDesk/localdesk.log"
+        a.messageText = self.say("LocalDesk を続行できません", "LocalDesk can’t continue", "LocalDesk 无法继续运行")
+        a.informativeText = self.say("アプリを再起動してください。解決しない場合は、次のログを確認してください。", "Restart the app. If the problem continues, check this log: ", "请重新启动应用。如果仍未解决，请查看日志：") + "~/Library/Application Support/LocalDesk/localdesk.log"
         a.runModal()
         NSApp.terminate(nil)
       }
@@ -129,6 +133,13 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDelegate
 
   // 画面で始まったドラッグを、本物のファイルのドラッグに引き継ぐ。Finder やほかのアプリにそのまま渡せる。
   func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) {
+    if m.name == "lang" {
+      if m.frameInfo.isMainFrame, let v = m.body as? String, v != lang {
+        lang = v
+        buildMenu()
+      }
+      return
+    }
     guard m.frameInfo.isMainFrame, m.frameInfo.request.url?.host == "127.0.0.1", let paths = m.body as? [String], !paths.isEmpty,
       NSEvent.pressedMouseButtons & 1 == 1, let e = web.last else { return dragDone() }
     let at = web.convert(e.locationInWindow, from: nil)
@@ -155,9 +166,9 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDelegate
       i.submenu = m
       bar.addItem(i)
     }
-    add("LocalDesk", [("LocalDesk について", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), ""), ("-", nil, ""), ("LocalDesk を隠す", #selector(NSApplication.hide(_:)), "h"), ("LocalDesk を終了", #selector(NSApplication.terminate(_:)), "q")])
-    add("編集", [("取り消す", Selector(("undo:")), "z"), ("-", nil, ""), ("カット", #selector(NSText.cut(_:)), "x"), ("コピー", #selector(NSText.copy(_:)), "c"), ("ペースト", #selector(NSText.paste(_:)), "v"), ("すべてを選択", #selector(NSText.selectAll(_:)), "a")])
-    add("ウインドウ", [("閉じる", #selector(NSWindow.performClose(_:)), "w"), ("しまう", #selector(NSWindow.performMiniaturize(_:)), "m"), ("読み込み直す", #selector(WKWebView.reload(_:)), "r")])
+    add("LocalDesk", [(say("LocalDesk について", "About LocalDesk", "关于 LocalDesk"), #selector(NSApplication.orderFrontStandardAboutPanel(_:)), ""), ("-", nil, ""), (say("LocalDesk を隠す", "Hide LocalDesk", "隐藏 LocalDesk"), #selector(NSApplication.hide(_:)), "h"), (say("LocalDesk を終了", "Quit LocalDesk", "退出 LocalDesk"), #selector(NSApplication.terminate(_:)), "q")])
+    add(say("編集", "Edit", "编辑"), [(say("取り消す", "Undo", "撤销"), Selector(("undo:")), "z"), ("-", nil, ""), (say("カット", "Cut", "剪切"), #selector(NSText.cut(_:)), "x"), (say("コピー", "Copy", "拷贝"), #selector(NSText.copy(_:)), "c"), (say("ペースト", "Paste", "粘贴"), #selector(NSText.paste(_:)), "v"), (say("すべてを選択", "Select All", "全选"), #selector(NSText.selectAll(_:)), "a")])
+    add(say("ウインドウ", "Window", "窗口"), [(say("閉じる", "Close", "关闭"), #selector(NSWindow.performClose(_:)), "w"), (say("しまう", "Minimize", "最小化"), #selector(NSWindow.performMiniaturize(_:)), "m"), (say("読み込み直す", "Reload", "重新载入"), #selector(WKWebView.reload(_:)), "r")])
     NSApp.mainMenu = bar
   }
 }

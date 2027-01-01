@@ -183,9 +183,10 @@ tr.sel .chk{background:var(--go);border-color:var(--go)}
 #uploads .row span:first-child{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .err{color:var(--bad);font-size:12.5px}
 
-#drop{position:fixed;inset:0;background:#f3f5f8e6;z-index:50;padding:26px}
-#drop div{height:100%;border:2px dashed var(--go);border-radius:14px;display:grid;place-content:center;text-align:center;color:var(--pickink);gap:6px}
-#drop b{font-size:22px}
+/* 下にあるフォルダを狙って落とせるよう、枠と札だけを出す。 */
+#drop{position:fixed;inset:8px;border:2px dashed var(--go);border-radius:14px;z-index:50;pointer-events:none}
+#drop div{position:absolute;left:50%;bottom:22px;translate:-50% 0;max-width:80%;padding:12px 24px;border-radius:12px;background:var(--go);color:#fff;text-align:center;display:grid;gap:2px;box-shadow:0 10px 30px #232a3840}
+#drop b{font-size:16px}
 
 #viewer{position:fixed;inset:0;background:#171c26f2;z-index:30;display:grid;grid-template-columns:1fr 290px}
 #viewer .stage{position:relative;display:grid;place-items:center;min-width:0;min-height:0;overflow:hidden;padding:20px}
@@ -283,7 +284,13 @@ dialog .foot{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 .sheet .text{height:46px;font-size:16px}
 .path{background:var(--soft);border-radius:6px;padding:7px 10px;font-size:13.5px;line-height:1.7}
 
-@media (max-width:1060px){#bar .lbl,.dochead .lbl{display:none}}
+@media (max-width:1290px){#bar .lbl{display:none}}
+@media (max-width:1060px){.dochead .lbl{display:none}}
+:lang(en),:lang(en) body{word-break:normal}
+:lang(zh) body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+#uploads ul:empty{display:none}#uploads .hd:has(+ul:empty){border:0}
+@media (min-width:761px) and (max-width:880px){#bar{gap:2px;padding-inline:10px}#bar .cmd{padding-inline:6px}#bar .vr{margin-inline:2px}#bar .btn{padding-inline:9px}}
+#uploads .stop{margin-left:auto;min-height:0;padding:3px 12px}
 @media (max-width:760px){
   body{font-size:15px}
   main{margin:0;border:0;border-radius:0}
@@ -322,6 +329,9 @@ dialog .foot{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
   #selbar{left:0;right:0;bottom:0;transform:none;border-radius:13px 13px 0 0;padding:9px 8px calc(9px + env(safe-area-inset-bottom));justify-content:space-around;gap:2px}
   #selbar b{margin:0 2px 0 6px;font-size:13px}
   #selbar button{flex-direction:column;gap:1px;height:auto;padding:5px 9px;font-size:12px}
+  :lang(en) #selbar button{padding:5px 5px;font-size:11px}
+  :lang(en) #selbar b{font-size:12px;margin:0 0 0 4px}
+  @media (max-width:385px){#selbar button{padding-inline:4px;font-size:11px}:lang(en) #selbar button{padding-inline:3px;font-size:10.5px}}
   #ctx button{min-height:44px}
   #uploads{left:10px;right:10px;width:auto;bottom:calc(84px + env(safe-area-inset-bottom));max-height:34vh}
   .list .c-date,.list .c-pcs,.list .c-size{display:none}

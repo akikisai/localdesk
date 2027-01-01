@@ -1,4 +1,4 @@
-export const kindLabel = { iphone: 'iPhone', ipad: 'iPad', android: 'Android', mac: 'Mac', windows: 'Windows', other: 'デバイス' };
+export const kindLabel = { iphone: 'iPhone', ipad: 'iPad', android: 'Android', mac: 'Mac', windows: 'Windows', other: 'その他のデバイス' };
 export function kindHere() {
   const u = navigator.userAgent;
   if (/iPhone|iPod/.test(u)) return 'iphone';

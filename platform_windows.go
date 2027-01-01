@@ -11,11 +11,32 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"unsafe"
 )
 
 func quiet(c *exec.Cmd) *exec.Cmd {
 	c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
 	return c
+}
+
+var execState = syscall.NewLazyDLL("kernel32.dll").NewProc("SetThreadExecutionState")
+
+// stayAwake は、自動のスリープまでの時間を数え直させる。続ける間は 30 秒ごとに呼ぶ。
+func stayAwake() { execState.Call(1) }
+
+var diskFree = syscall.NewLazyDLL("kernel32.dll").NewProc("GetDiskFreeSpaceExW")
+
+// freeSpace は、空き容量を返す。分からなければ -1 を返す。
+func freeSpace(dir string) int64 {
+	var free int64
+	u, err := syscall.UTF16PtrFromString(dir)
+	if err != nil {
+		return -1
+	}
+	if ok, _, _ := diskFree.Call(uintptr(unsafe.Pointer(u)), uintptr(unsafe.Pointer(&free)), 0, 0); ok == 0 {
+		return -1
+	}
+	return free
 }
 
 func hideDir(p string) {
@@ -53,12 +74,12 @@ func documentsDir(string) (string, bool) {
 	return p, strings.Contains(strings.ToLower(p), `\onedrive`)
 }
 
-func pickFolder() (string, error) {
+func pickFolder(prompt string) (string, error) {
 	script := `[Console]::OutputEncoding=[Text.Encoding]::UTF8
 Add-Type -AssemblyName System.Windows.Forms
 $top = New-Object System.Windows.Forms.Form -Property @{TopMost=$true}
 $d = New-Object System.Windows.Forms.FolderBrowserDialog
-$d.Description = '共有するフォルダを選択してください'
+$d.Description = '` + prompt + `'
 if ($d.ShowDialog($top) -eq 'OK') { $d.SelectedPath }`
 	out, err := quiet(exec.Command("powershell", "-NoProfile", "-STA", "-Command", script)).Output()
 	p := strings.TrimSpace(string(out))
@@ -183,3 +204,11 @@ for ($i = $from; $i -lt [Math]::Min($from + [int]$env:LD_COUNT, $d.PageCount); $
 
 // Windows には Office の書類を変換する付属の機能が無いので、Mac に頼む。
 func osDoc(context.Context, string, string) error { return errNoThumb }
+
+func clipText() string {
+	script := `[Console]::OutputEncoding=[Text.Encoding]::UTF8
+Add-Type -AssemblyName System.Windows.Forms
+[Console]::Write([System.Windows.Forms.Clipboard]::GetText())`
+	b, _ := quiet(exec.Command("powershell", "-NoProfile", "-STA", "-Command", script)).Output()
+	return strings.ToValidUTF8(string(b), "")
+}

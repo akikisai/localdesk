@@ -31,6 +31,9 @@ type indexReply struct {
 	Peers    []Peer    `json:"peers"`
 }
 
+// stay は、ほかの場所への転送を断る。鍵を付けた通信を、知らない相手へ送らないため。
+func stay(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+
 // peerHTTP は、同じ共有フォルダの PC だけを相手にする通信の口を返す。
 func (n *Node) peerHTTP() (*http.Client, string) {
 	n.mu.Lock()
@@ -42,7 +45,7 @@ func (n *Node) peerHTTP() (*http.Client, string) {
 		ResponseHeaderTimeout: 20 * time.Second,
 		DisableKeepAlives:     true,
 	}
-	return &http.Client{Transport: t}, n.cfg.Group.Secret
+	return &http.Client{Transport: t, CheckRedirect: stay}, n.cfg.Group.Secret
 }
 
 func (n *Node) peerDo(ctx context.Context, p Peer, method, path string, body any, hdr http.Header) (*http.Response, error) {
@@ -106,22 +109,39 @@ func (n *Node) syncLoop() {
 				}()
 			}
 			if !poked {
-				n.pull(p)
+				// 応答しない PC があっても、ほかの PC との同期を待たせない。
+				go n.pullIdle(p)
 			}
 		}
 	}
 }
 
+func (n *Node) pullState(id string) *peerState {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.peerLocked(id)
+}
+
+// pullIdle は、前の取り込みがまだ終わっていなければ何もしない。
+func (n *Node) pullIdle(p Peer) {
+	if ps := n.pullState(p.ID); ps.pulling.TryLock() {
+		defer ps.pulling.Unlock()
+		n.pullLocked(p, ps)
+	}
+}
+
 func (n *Node) pull(p Peer) {
+	ps := n.pullState(p.ID)
+	ps.pulling.Lock()
+	defer ps.pulling.Unlock()
+	n.pullLocked(p, ps)
+}
+
+func (n *Node) pullLocked(p Peer, ps *peerState) {
 	st := n.getStore()
 	if st == nil {
 		return
 	}
-	n.mu.Lock()
-	ps := n.peerLocked(p.ID)
-	n.mu.Unlock()
-	ps.pulling.Lock()
-	defer ps.pulling.Unlock()
 	n.mu.Lock()
 	epoch, seq, was := ps.epoch, ps.seq, n.aliveLocked(p.ID)
 	n.mu.Unlock()
@@ -207,22 +227,67 @@ func (n *Node) fetchLoop() {
 		all := n.cfg.AutoCopy
 		n.mu.Unlock()
 		want := st.Wanted(all)
+		full := 0
 		for i, e := range want {
 			if n.getStore() != st {
 				break
 			}
-			if err := n.fetchOne(st, e, len(want)-i); err != nil && !errors.Is(err, errNotFound) {
+			if !n.canRetry(e.Hash) {
+				if n.tooBig(st, e) {
+					full++
+				}
+				continue
+			}
+			err := error(nil)
+			if n.tooBig(st, e) {
+				full++
+				err = errFull
+			} else {
+				err = n.fetchOne(st, e, len(want)-i)
+			}
+			if err != nil && !errors.Is(err, errNotFound) && !errors.Is(err, errLocalFirst) {
 				log.Printf("%s を取り込めません: %v", e.Path, err)
+				n.failed(e.Hash)
+			} else if err == nil {
+				n.mu.Lock()
+				delete(n.retry, e.Hash)
+				n.mu.Unlock()
 			}
 		}
 		n.mu.Lock()
-		had := n.xfer != nil
-		n.xfer = nil
+		had := n.xfer != nil || n.full != full
+		n.xfer, n.full = nil, full
 		n.mu.Unlock()
 		if had {
 			n.hub.notify()
 		}
 	}
+}
+
+// tooBig は、空き容量が足りずに置けないかを返す。ほかのアプリの分を残すため、少し余裕を見る。
+func (n *Node) tooBig(st *Store, e Entry) bool {
+	free := freeSpace(st.dir)
+	return !e.Dir && free >= 0 && e.Size+200<<20 > free && e.Size > 1<<20
+}
+
+func (n *Node) canRetry(hash string) bool {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	r := n.retry[hash]
+	return r == nil || time.Now().After(r.until)
+}
+
+// failed は、次に試すまでの間を延ばす。大きいファイルを何度も受け取り直さないため。
+func (n *Node) failed(hash string) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	r := n.retry[hash]
+	if r == nil {
+		r = &retry{}
+		n.retry[hash] = r
+	}
+	r.tries++
+	r.until = time.Now().Add(min(5*time.Minute, n.opt.Tick<<min(r.tries, 10)))
 }
 
 func (n *Node) fetchOne(st *Store, e Entry, left int) error {
@@ -242,6 +307,7 @@ func (n *Node) fetchOne(st *Store, e Entry, left int) error {
 		return err
 	}
 	defer rc.Close()
+	defer n.busy()()
 	n.mu.Lock()
 	n.xfer = &transfer{Path: e.Path, From: from, Total: e.Size, Left: left}
 	n.mu.Unlock()
@@ -365,6 +431,7 @@ func (n *Node) peerRoutes(mux *http.ServeMux) {
 			return
 		}
 		defer f.Close()
+		defer n.busy()()
 		w.Header().Set("Content-Type", "application/octet-stream")
 		http.ServeContent(w, r, "", time.Time{}, f)
 	}))

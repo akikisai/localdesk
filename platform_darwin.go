@@ -16,6 +16,23 @@ import (
 
 func hideDir(string) {}
 
+// stayAwake は、しばらくの間だけ自動のスリープを止める。続ける間は 30 秒ごとに呼ぶ。
+func stayAwake() {
+	c := exec.Command("/usr/bin/caffeinate", "-i", "-t", "40")
+	if c.Start() == nil {
+		go c.Wait()
+	}
+}
+
+// freeSpace は、空き容量を返す。分からなければ -1 を返す。
+func freeSpace(dir string) int64 {
+	var s syscall.Statfs_t
+	if syscall.Statfs(dir, &s) != nil {
+		return -1
+	}
+	return int64(s.Bavail) * int64(s.Bsize)
+}
+
 func tuneMulticast(c *net.UDPConn) {
 	if rc, err := c.SyscallConn(); err == nil {
 		rc.Control(func(fd uintptr) {
@@ -39,8 +56,8 @@ func documentsDir(home string) (string, bool) {
 	return filepath.Join(home, "Documents"), err == nil
 }
 
-func pickFolder() (string, error) {
-	out, err := exec.Command("osascript", "-e", `POSIX path of (choose folder with prompt "共有するフォルダを選択してください")`).Output()
+func pickFolder(prompt string) (string, error) {
+	out, err := exec.Command("osascript", "-e", `POSIX path of (choose folder with prompt "`+prompt+`")`).Output()
 	if err != nil {
 		return "", errors.New("選択をキャンセルしました")
 	}
@@ -176,4 +193,11 @@ func osDoc(ctx context.Context, in, dir string) error {
 		}
 	}
 	return nil
+}
+
+func clipText() string {
+	c := exec.Command("/usr/bin/pbpaste", "-Prefer", "txt")
+	c.Env = append(os.Environ(), "LC_CTYPE=UTF-8")
+	b, _ := c.Output()
+	return strings.ToValidUTF8(string(b), "")
 }

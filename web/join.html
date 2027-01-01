@@ -2,12 +2,12 @@
 <html lang="ja"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f3f5f8">
-<link rel="stylesheet" href="/web/app.css"><title>LocalDesk に接続</title></head>
+<link rel="stylesheet" href="/web/app.css"><title data-t>LocalDesk に接続</title></head>
 <body><div class="page"><form class="sheet" id="f">
-<h1><img src="/web/icon.png" alt="" width="40" height="40">LocalDesk に接続</h1>
-<label class="field"><b>6 桁の番号</b><input class="text" id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required placeholder="123456"></label>
-<label class="field"><b>デバイス名</b><input class="text" id="name" required maxlength="30" autocomplete="off"><span class="sub" id="hint">ファイルの追加元として表示されます。</span></label>
+<h1><img src="/web/icon.png" alt="" width="40" height="40"><span data-t>LocalDesk に接続</span></h1>
+<label class="field"><b data-t>6 桁の番号</b><input class="text" id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required placeholder="123456"></label>
+<label class="field"><b data-t>デバイス名</b><input class="text" id="name" required maxlength="30" autocomplete="off"><span class="sub" id="hint" data-t>ファイルの追加元として表示されます。</span></label>
 <p class="err" id="err" hidden></p>
-<button class="btn go">接続</button>
-<p class="box">番号は、PC の LocalDesk で「デバイスを追加」を開くと表示されます。</p>
+<button class="btn go" data-t>接続</button>
+<p class="box" data-t>番号は、PC の LocalDesk で「デバイスを追加」を開くと表示されます。</p>
 </form></div><script src="/web/join.js" type="module"></script></body></html>

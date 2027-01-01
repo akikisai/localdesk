@@ -1,3 +1,4 @@
+import { T } from './i18n.js';
 // PDF と Office の書類を、PC が作ったページの画像か、動きの無い HTML で見せる。
 const DOCS = ['.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.rtf', '.pages', '.numbers', '.key'];
 export const canRead = ext => DOCS.includes(ext);
@@ -6,12 +7,12 @@ const MAX = 5;
 export function reader(f, ext, c) {
   const { el, svg, icon, phone, fail } = c;
   const url = (what, more = '') => '/api/preview?hash=' + f.hash + '&ext=' + encodeURIComponent(ext) + '&what=' + what + more;
-  const wait = el('div', { class: 'rwait', role: 'status' }, '読み込み中');
+  const wait = el('div', { class: 'rwait', role: 'status' }, T('読み込み中'));
   const sheet = el('div', { class: 'rsheet' });
   const scroll = el('div', { class: 'scroll', tabIndex: 0 }, sheet);
   const num = el('span', { class: 'num' });
   const btn = (ic, label, act) => el('button', { class: 'icon', title: label, ariaLabel: label, onclick: act }, svg(icon(ic, 19)));
-  const less = btn('minus', '縮小', () => zoom(z / 1.4)), more = btn('plus', '拡大', () => zoom(z * 1.4));
+  const less = btn('minus', T('縮小'), () => zoom(z / 1.4)), more = btn('plus', T('拡大'), () => zoom(z * 1.4));
   const tools = el('div', { class: 'rtools', hidden: true }, num, less, more);
   const root = el('div', { class: 'reader' }, scroll, wait, tools);
   let z = 1, lay = () => {}, fit = 0;
@@ -41,9 +42,9 @@ export function reader(f, ext, c) {
       const w = fit * z * Math.min(devicePixelRatio || 1, 3) > 1900 ? 2600 : 1400;
       if (b.w >= w) return;
       b.w = w;
-      const img = el('img', { alt: (b.i + 1) + ' ページ', draggable: false });
+      const img = el('img', { alt: T('{0} ページ', b.i + 1), draggable: false });
       img.onload = () => { if (b.w === w) b.replaceChildren(img); };
-      img.onerror = () => { if (b.w === w) { b.w = 0; if (!b.firstChild?.src) b.replaceChildren(el('button', { class: 'btn', onclick: () => draw(b) }, '再読み込み')); } };
+      img.onerror = () => { if (b.w === w) { b.w = 0; if (!b.firstChild?.src) b.replaceChildren(el('button', { class: 'btn', onclick: () => draw(b) }, T('再読み込み'))); } };
       img.src = url('page', '&i=' + b.i + '&w=' + w);
     };
     let t = 0;
@@ -66,7 +67,7 @@ export function reader(f, ext, c) {
   }
 
   function html(width) {
-    const fr = el('iframe', { title: '書類の中身' });
+    const fr = el('iframe', { title: T('書類の中身') });
     fr.setAttribute('sandbox', 'allow-same-origin');
     fr.style.width = (width || 600) + 'px';
     sheet.classList.add('paper');

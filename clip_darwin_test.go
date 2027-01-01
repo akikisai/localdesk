@@ -22,7 +22,7 @@ func TestClipboard(t *testing.T) {
 	img := filepath.Join(dir, "画像.png")
 	got, err := clipFiles(img)
 	for i := range got {
-		got[i] = composeKana(got[i])
+		got[i] = compose(got[i])
 	}
 	if err != nil || !slices.Equal(got, want) {
 		t.Fatalf("got %q want %q %v", got, want, err)
@@ -47,10 +47,10 @@ func TestImportDecomposed(t *testing.T) {
 	same(t, "はじめ", "フォルダ/中/メモ.txt=1", a)
 	st := a.getStore()
 	src := filepath.Join(a.dir, strings.ReplaceAll("フォルダ", "ダ", "タ\u3099"))
-	if _, err := st.Import("フォルダ/中", []string{src}, Origin{}); err == nil {
+	if _, err := st.Import("フォルダ/中", []string{src}, Origin{}, nil, " のコピー"); err == nil {
 		t.Fatal("自分の中へコピーできてしまった")
 	}
-	if got, err := st.Import("", []string{src}, Origin{}); err != nil || got[0] != "フォルダ のコピー" {
+	if got, err := st.Import("", []string{src}, Origin{}, nil, " のコピー"); err != nil || got[0] != "フォルダ のコピー" {
 		t.Fatal(got, err)
 	}
 }

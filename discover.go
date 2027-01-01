@@ -1,13 +1,16 @@
 package main
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
+	"net/http"
 	"strings"
 	"sync"
 	"time"
@@ -36,6 +39,7 @@ type beacon struct {
 
 	addr string
 	seen time.Time
+	keep time.Duration // 一覧に残す時間
 }
 
 func (b beacon) sign(secret string) string {
@@ -95,7 +99,20 @@ func (n *Node) onInterfaces(group *net.UDPAddr, every time.Duration, send func(*
 	var mu sync.Mutex
 	t := time.NewTicker(every)
 	defer t.Stop()
+	last := time.Now().Round(0)
 	for {
+		// スリープから戻ったら、受信の登録が外れていることがあるので作り直す。
+		if at := time.Now().Round(0); at.Sub(last) > every+15*time.Second {
+			mu.Lock()
+			for k, s := range socks {
+				s.c.Close()
+				delete(socks, k)
+			}
+			mu.Unlock()
+			last = at
+		} else {
+			last = at
+		}
 		now := map[string]bool{}
 		for _, a := range lanAddrs() {
 			k := a.ifi.Name + a.ip.String()
@@ -209,7 +226,7 @@ func (n *Node) onBeacon(b beacon, ip string) {
 	if b.ID == n.cfg.ID {
 		return
 	}
-	b.addr, b.seen = net.JoinHostPort(ip, b.Port), time.Now()
+	b.addr, b.seen, b.keep = net.JoinHostPort(ip, b.Port), time.Now(), max(b.keep, aliveFor)
 	if b.Group != n.cfg.Group.ID {
 		if b.Bye {
 			delete(n.found, b.ID)
@@ -246,6 +263,65 @@ func (n *Node) onBeacon(b beacon, ip string) {
 		n.hub.notify()
 		n.wake()
 	}
+}
+
+// look は、1 つのアドレスに LocalDesk があるかを尋ねる。
+func (n *Node) look(ctx context.Context, c *http.Client, host, port string) {
+	req, err := http.NewRequestWithContext(ctx, "GET", "https://"+net.JoinHostPort(host, port)+"/pair/who", nil)
+	if err != nil {
+		return
+	}
+	r, err := c.Do(req)
+	if err != nil {
+		return
+	}
+	defer r.Body.Close()
+	var b beacon
+	if r.StatusCode == 200 && json.NewDecoder(io.LimitReader(r.Body, 4000)).Decode(&b) == nil && b.Port == port {
+		b.keep = 3 * time.Minute
+		n.onBeacon(b, host)
+	}
+}
+
+// search は、知らせが届かない Wi-Fi で、同じ範囲のアドレスを 1 つずつ尋ねる。
+// 画面で頼まれたときだけ行い、範囲は自分のアドレスの前後 254 個までにする。
+func (n *Node) search(ctx context.Context) {
+	c := n.pairClient()
+	c.Timeout = 2 * time.Second
+	c.Transport.(*http.Transport).DialContext = (&net.Dialer{Timeout: 700 * time.Millisecond}).DialContext
+	slots := make(chan struct{}, 64)
+	var wg sync.WaitGroup
+	for _, a := range lanAddrs() {
+		for _, host := range around(a) {
+			for _, port := range []string{"443", "8443"} {
+				select {
+				case slots <- struct{}{}:
+				case <-ctx.Done():
+					wg.Wait()
+					return
+				}
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					defer func() { <-slots }()
+					n.look(ctx, c, host, port)
+				}()
+			}
+		}
+	}
+	wg.Wait()
+}
+
+// around は、同じネットワークにあるアドレスを、自分を除いて返す。
+func around(a lanAddr) []string {
+	var out []string
+	for i := 1; i < 255; i++ {
+		ip := net.IPv4(a.ip[0], a.ip[1], a.ip[2], byte(i)).To4()
+		if a.net.Contains(ip) && !ip.Equal(a.ip) && !ip.Equal(broadcastOf(a)) {
+			out = append(out, ip.String())
+		}
+	}
+	return out
 }
 
 func (n *Node) peerLocked(id string) *peerState {

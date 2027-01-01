@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"log"
 	"maps"
 	"mime"
 	"net"
@@ -17,10 +19,12 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -287,6 +291,7 @@ type deviceView struct {
 
 type fileView struct {
 	Path    string   `json:"path"`
+	Fix     string   `json:"fix,omitempty"`
 	Dir     bool     `json:"dir,omitempty"`
 	Size    int64    `json:"size"`
 	Mtime   int64    `json:"mtime"`
@@ -298,6 +303,48 @@ type fileView struct {
 
 	DeletedAt int64   `json:"deletedAt,omitempty"`
 	DeletedBy *Origin `json:"deletedBy,omitempty"`
+}
+
+// langLocked は、その端末で選んだ表示言語を返す。空なら、端末の言語に合わせる。
+func (n *Node) langLocked(s session) string {
+	if s.local {
+		return n.cfg.Lang
+	}
+	if c := n.cfg.Clients[s.who.ID]; c != nil {
+		return n.mainOf(c).Lang
+	}
+	return ""
+}
+
+func (n *Node) setLang(s session, v string) error {
+	if !slices.Contains([]string{"", "ja", "en", "zh"}, v) {
+		return errors.New("入力を読めませんでした")
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if s.local {
+		n.cfg.Lang = v
+	} else if c := n.cfg.Clients[s.who.ID]; c != nil {
+		n.editClient(n.mainOf(c).ID, func(c *Client) { c.Lang = v })
+	}
+	return n.save()
+}
+
+// words は、PC 側で名前や案内に使う言葉。画面の文は web/i18n.js にある。
+var words = map[string][3]string{
+	"copy": {" のコピー", " copy", " 的副本"},
+	"shot": {"貼り付けた画像.png", "Pasted image.png", "粘贴的图片.png"},
+	"memo": {"メモ", "Note", "备忘录"},
+	"pick": {"共有するフォルダを選択してください", "Choose a folder to share", "请选择要共享的文件夹"},
+}
+
+// word は、操作している画面の言語に合う言葉を返す。
+func word(r *http.Request, k string) string {
+	i := 0
+	if r != nil {
+		i = max(0, slices.Index([]string{"ja", "en", "zh"}, r.Header.Get("X-Lang")))
+	}
+	return words[k][i]
 }
 
 func (n *Node) state(s session) map[string]any {
@@ -337,6 +384,7 @@ func (n *Node) state(s session) map[string]any {
 		return o
 	}
 	files, trash := []fileView{}, []fileView{}
+	win := slices.ContainsFunc(devs, func(d deviceView) bool { return d.PC && d.Kind == "windows" })
 	limit := time.Now().Add(-trashKeep).UnixMilli()
 	for _, e := range entries {
 		if e.Deleted && (e.Dir || e.Purged || e.DeletedAt < limit) {
@@ -362,18 +410,28 @@ func (n *Node) state(s session) map[string]any {
 			}
 			continue
 		}
+		// Mac では付けられても Windows で使えない名前は、そのままでは届かない。
+		if name := path.Base(e.Path); win && cleanName(name) != name {
+			v.Fix = cleanName(name)
+		}
 		files = append(files, v)
 	}
+	// 送っている間も書き換わるので、いまの値を写して渡す。
+	var moving *transfer
+	if n.xfer != nil {
+		x := *n.xfer
+		moving = &x
+	}
 	out := map[string]any{
-		"me": s.who, "local": s.local, "host": self, "setup": n.cfg.Workspace == "", "problem": n.problem,
-		"devices": devs, "files": files, "trash": trash, "transfer": n.xfer, "lanError": n.lanErr,
+		"me": s.who, "lang": n.langLocked(s), "local": s.local, "host": self, "setup": n.cfg.Workspace == "", "problem": n.problem,
+		"devices": devs, "files": files, "trash": trash, "transfer": moving, "full": n.full, "lanError": n.lanErr,
 	}
 	if s.local {
 		out["workspace"] = n.cfg.Workspace
 		out["linked"] = n.members() > 0
 		found := []map[string]string{}
 		for id, b := range n.found {
-			if time.Since(b.seen) < aliveFor {
+			if time.Since(b.seen) < b.keep {
 				found = append(found, map[string]string{"id": id, "name": b.Name, "kind": b.Kind, "addr": b.addr})
 			}
 		}
@@ -435,11 +493,34 @@ func reply(w http.ResponseWriter, err error) {
 		if errors.Is(err, errNotFound) {
 			code = http.StatusNotFound
 		}
-		fail(w, code, err.Error())
+		fail(w, code, plain(err).Error())
 		return
 	}
 	writeJSON(w, map[string]bool{"ok": true})
 }
+
+// plain は、OS が返す英語のエラーを、次にすることが分かる文に変える。
+func plain(err error) error {
+	var no syscall.Errno
+	if !errors.As(err, &no) {
+		return err
+	}
+	win := runtime.GOOS == "windows"
+	switch {
+	case errors.Is(err, syscall.ENOSPC), win && (no == 39 || no == 112):
+		return errFull
+	case win && (no == 32 || no == 33):
+		return errors.New("ほかのアプリで開いているため、変更できません。閉じてからもう一度お試しください")
+	case errors.Is(err, fs.ErrPermission), errors.Is(err, syscall.EROFS):
+		return errors.New("共有フォルダに書き込めません。フォルダのアクセス権を確認してください")
+	case errors.Is(err, syscall.ENAMETOOLONG):
+		return errors.New("名前が長すぎます。短くしてからもう一度お試しください")
+	}
+	log.Print(err)
+	return errors.New("処理を完了できませんでした")
+}
+
+var errFull = errors.New("PC の空き容量が足りません")
 
 type zipTicket struct {
 	entries []Entry
@@ -497,22 +578,58 @@ func (n *Node) appRoutes(mux *http.ServeMux) {
 		if st == nil {
 			return
 		}
+		defer n.busy()()
 		q := r.URL.Query()
-		dir := composeKana(q.Get("dir"))
+		dir := compose(q.Get("dir"))
 		if dir != "" {
-			segs := strings.Split(dir, "/")
-			for i := range segs {
-				segs[i] = cleanName(segs[i])
-			}
-			dir = strings.Join(segs, "/")
+			dir = portableName(dir)
 		}
 		mtime, _ := strconv.ParseInt(q.Get("mtime"), 10, 64)
-		p, err := st.Add(dir, q.Get("name"), mtime, r.ContentLength, sess(r).who, r.Body)
+		p, same, err := st.AddOver(dir, q.Get("name"), q.Get("over"), mtime, r.ContentLength, sess(r).who, r.Body)
 		if err != nil {
 			reply(w, err)
 			return
 		}
-		writeJSON(w, map[string]string{"path": p})
+		writeJSON(w, map[string]any{"path": p, "same": same})
+	})
+	// 送る前に、同じ名前があるかと、空き容量を確かめる。
+	mux.HandleFunc("POST /api/clash", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Dir   string
+			Names []string
+		}
+		st := n.needStore(w)
+		if st == nil || !decode(w, r, &in) {
+			return
+		}
+		out := make([]*Found, len(in.Names))
+		for i, name := range in.Names {
+			out[i] = st.Clash(in.Dir, name)
+		}
+		writeJSON(w, map[string]any{"items": out, "free": freeSpace(st.dir)})
+	})
+	mux.HandleFunc("POST /api/lang", func(w http.ResponseWriter, r *http.Request) {
+		var in struct{ Lang string }
+		if !decode(w, r, &in) {
+			return
+		}
+		err := n.setLang(sess(r), in.Lang)
+		n.changed()
+		reply(w, err)
+	})
+	mux.HandleFunc("POST /api/folders", func(w http.ResponseWriter, r *http.Request) {
+		var in struct{ Paths []string }
+		st := n.needStore(w)
+		if st == nil || !decode(w, r, &in) {
+			return
+		}
+		for _, p := range in.Paths {
+			if err := st.Ensure(portableName(p), sess(r).who); err != nil {
+				reply(w, err)
+				return
+			}
+		}
+		reply(w, nil)
 	})
 	mux.HandleFunc("POST /api/mkdir", func(w http.ResponseWriter, r *http.Request) {
 		var in struct{ Path string }
@@ -527,7 +644,7 @@ func (n *Node) appRoutes(mux *http.ServeMux) {
 			return
 		}
 		if e, ok := st.Get(in.Path); ok && !e.Deleted {
-			reply(w, errors.New("同じ名前の項目がすでにあります"))
+			reply(w, errExists)
 			return
 		}
 		dir, name := path.Split(in.Path)
@@ -556,18 +673,37 @@ func (n *Node) appRoutes(mux *http.ServeMux) {
 		writeJSON(w, map[string]string{"hash": h})
 	})
 	mux.HandleFunc("POST /api/move", func(w http.ResponseWriter, r *http.Request) {
-		var in struct{ Items []struct{ From, To string } }
+		var in struct {
+			Items []struct{ From, To, On string }
+		}
 		st := n.needStore(w)
 		if st == nil || !decode(w, r, &in) {
 			return
 		}
+		// 1 件が失敗しても残りは進め、できた分とできなかった分を返す。
+		type moved struct{ From, To string }
+		done, failed := []moved{}, []string{}
+		var first error
 		for _, it := range in.Items {
-			if err := st.Move(it.From, it.To, sess(r).who); err != nil {
-				reply(w, err)
-				return
+			to, err := st.MoveOver(it.From, it.To, it.On, sess(r).who)
+			if err != nil {
+				failed = append(failed, it.From)
+				if first == nil {
+					first = err
+				}
+				continue
 			}
+			done = append(done, moved{it.From, to})
 		}
-		reply(w, nil)
+		if first != nil && len(done) == 0 {
+			reply(w, first)
+			return
+		}
+		out := map[string]any{"done": done, "failed": failed}
+		if first != nil {
+			out["error"] = plain(first).Error()
+		}
+		writeJSON(w, out)
 	})
 	mux.HandleFunc("POST /api/delete", func(w http.ResponseWriter, r *http.Request) {
 		var in struct{ Paths []string }
@@ -581,14 +717,14 @@ func (n *Node) appRoutes(mux *http.ServeMux) {
 		if st == nil || !decode(w, r, &in) {
 			return
 		}
+		var first error
 		for _, p := range in.Paths {
 			err := st.Restore(p, sess(r).who, func(h string) (io.ReadCloser, error) { return n.openAny(r.Context(), h) })
-			if err != nil {
-				reply(w, fmt.Errorf("%s: %w", path.Base(p), err))
-				return
+			if err != nil && first == nil {
+				first = fmt.Errorf("「%s」を復元できません。%w", path.Base(p), plain(err))
 			}
 		}
-		reply(w, nil)
+		reply(w, first)
 	})
 	mux.HandleFunc("POST /api/purge", func(w http.ResponseWriter, r *http.Request) {
 		if st := n.needStore(w); st != nil {
@@ -608,7 +744,7 @@ func (n *Node) appRoutes(mux *http.ServeMux) {
 		if st == nil || !decode(w, r, &in) {
 			return
 		}
-		list := st.filesUnder(in.Paths)
+		list := st.under(in.Paths)
 		if len(list) == 0 {
 			reply(w, errNotFound)
 			return
@@ -630,7 +766,7 @@ func (n *Node) appRoutes(mux *http.ServeMux) {
 		tmu.Unlock()
 		if ps := r.URL.Query()["p"]; len(ps) > 0 {
 			if st := n.getStore(); st != nil {
-				t = zipTicket{st.filesUnder(ps), time.Now().Add(time.Minute)}
+				t = zipTicket{st.under(ps), time.Now().Add(time.Minute)}
 				ok = len(t.entries) > 0
 			}
 		}
@@ -638,11 +774,17 @@ func (n *Node) appRoutes(mux *http.ServeMux) {
 			http.NotFound(w, r)
 			return
 		}
+		defer n.busy()()
 		name := "LocalDesk-" + time.Now().Format("20060102-150405") + ".zip"
 		w.Header().Set("Content-Type", "application/zip")
 		w.Header().Set("Content-Disposition", attachment(name))
 		z := zip.NewWriter(w)
 		for _, e := range t.entries {
+			if e.Dir {
+				// 空のフォルダも、そのまま残す。
+				z.CreateHeader(&zip.FileHeader{Name: e.Path + "/", Modified: time.UnixMilli(e.AddedAt)})
+				continue
+			}
 			rc, err := n.openAny(r.Context(), e.Hash)
 			if err != nil {
 				// 欠けたまま「成功」に見せないよう、接続ごと切って失敗させる。
@@ -709,6 +851,7 @@ func (n *Node) serveFile(w http.ResponseWriter, r *http.Request) {
 
 // relay は、手元に無い中身を、持っている PC からそのまま流す。
 func (n *Node) relay(w http.ResponseWriter, r *http.Request, p Peer, pth, query string) {
+	defer n.busy()()
 	c, secret := n.peerHTTP()
 	rp := &httputil.ReverseProxy{
 		Transport: c.Transport,
@@ -834,13 +977,11 @@ func (n *Node) ownerRoutes(mux *http.ServeMux) {
 			reply(w, err)
 			return
 		}
-		// ほかの PC の記録を、最初から受け取り直す。
-		n.peers = map[string]*peerState{}
 		n.changed()
 		reply(w, nil)
 	})
 	mux.HandleFunc("POST /api/pick-folder", func(w http.ResponseWriter, r *http.Request) {
-		p, err := pickFolder()
+		p, err := pickFolder(word(r, "pick"))
 		if err != nil {
 			reply(w, err)
 			return
@@ -931,6 +1072,12 @@ func (n *Node) ownerRoutes(mux *http.ServeMux) {
 		n.mu.Unlock()
 		n.changed()
 		reply(w, err)
+	})
+	mux.HandleFunc("POST /api/pair/search", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+		defer cancel()
+		n.search(ctx)
+		reply(w, nil)
 	})
 	mux.HandleFunc("POST /api/pair/start", func(w http.ResponseWriter, r *http.Request) {
 		var in struct{ Addr string }

@@ -1,5 +1,6 @@
 // 文章のファイルをタブで開き、その場で編集して自動で保存する。
 import { markdown } from './md.js';
+import { T } from './i18n.js';
 
 const EMPTY = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
 const WAIT = 700;
@@ -73,13 +74,13 @@ export function createDocs(c) {
     const dir = find(d.path) || !dirOf(d.path) || c.state().files.some(f => f.path === dirOf(d.path)) ? dirOf(d.path) : '';
     const e = ext(d.path), stem = base(d.path).slice(0, base(d.path).length - e.length);
     try {
-      const r = await api('/api/newfile', { Path: (dir ? dir + '/' : '') + c.freeName(dir, stem + (find(d.path) ? ' のコピー' : ''), e) });
+      const r = await api('/api/newfile', { Path: (dir ? dir + '/' : '') + c.freeName(dir, find(d.path) ? T('{0} のコピー', stem) : stem, e) });
       Object.assign(d, { path: r.path, hash: EMPTY, saved: '', conflict: false, gone: false, past: new Set([EMPTY]), pending: true });
       remember();
       await save(d);
       await c.load();
       d.pending = false;
-      toast('「' + base(r.path) + '」として保存しました');
+      toast(T('「{0}」として保存しました', base(r.path)));
       drawTabs();
       draw(d);
     } catch (x) { toast(x.message); }
@@ -103,7 +104,7 @@ export function createDocs(c) {
   async function close(d) {
     await save(d);
     if (dirty(d)) {
-      c.ask('保存せずに閉じる', '「' + base(d.path) + '」には、保存されていない変更があります。閉じると変更は失われます。', '閉じる', async () => drop(d), true);
+      c.ask(T('保存せずに閉じる'), T('「{0}」には、保存されていない変更があります。閉じると変更は失われます。', base(d.path)), T('閉じる'), async () => drop(d), true);
       return;
     }
     drop(d);
@@ -120,24 +121,24 @@ export function createDocs(c) {
   // ---- 描画 ----
 
   function drawTabs() {
-    const home = el('button', { class: 'tab' + (active ? '' : ' on'), title: 'ファイル一覧', onclick: () => show(null) }, svg(icon('folder', 17)), el('span', {}, c.place()));
+    const home = el('button', { class: 'tab' + (active ? '' : ' on'), title: T('ファイル一覧'), onclick: () => show(null) }, svg(icon('folder', 17)), el('span', {}, c.place()));
     $('tabs').replaceChildren(home, ...docs.map(d => el('div', { class: 'tab' + (active === d ? ' on' : ''), title: d.path },
       el('button', { class: 'lb', onclick: () => show(d), onauxclick: e => { if (e.button === 1) close(d); } }, svg(icon('doc', 17)), el('span', {}, base(d.path))),
-      el('button', { class: 'x' + (dirty(d) ? ' dirty' : ''), ariaLabel: base(d.path) + ' を閉じる', onclick: () => close(d) }, svg(icon('x', 14))))),
-    el('button', { class: 'icon plus', title: '新しいメモ', ariaLabel: '新しいメモ', onclick: c.memo }, svg(icon('plus', 18))));
+      el('button', { class: 'x' + (dirty(d) ? ' dirty' : ''), ariaLabel: T('{0} を閉じる', base(d.path)), onclick: () => close(d) }, svg(icon('x', 14))))),
+    el('button', { class: 'icon plus', title: T('新しいメモ'), ariaLabel: T('新しいメモ'), onclick: c.memo }, svg(icon('plus', 18))));
     if (active) $('tabs').querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
   function status(d) {
     if (!d.stat) return;
-    d.stat.textContent = d.readonly ? '閲覧のみ' : d.error ? '未保存' : d.conflict || d.gone ? '未保存' : d.saving || dirty(d) ? '保存中' : d.loaded ? '保存済み' : '読み込み中';
+    d.stat.textContent = d.readonly ? T('閲覧のみ') : d.error ? T('未保存') : d.conflict || d.gone ? T('未保存') : d.saving || dirty(d) ? T('保存中') : d.loaded ? T('保存済み') : T('読み込み中');
     d.stat.className = 'stat' + (d.error || d.conflict || d.gone ? ' err' : '');
     const n = [...d.text].length;
-    d.count.textContent = d.loaded ? n.toLocaleString() + ' 文字、' + (d.text ? d.text.split('\n').length : 0) + ' 行' : '';
+    d.count.textContent = d.loaded ? T('{0} 文字、{1} 行', n.toLocaleString(), d.text ? d.text.split('\n').length : 0) : '';
     const x = [...$('tabs').querySelectorAll('.tab .x')][docs.indexOf(d)];
     x?.classList.toggle('dirty', dirty(d));
   }
   async function copy(d) {
-    try { await navigator.clipboard.writeText(d.text); toast('全文をコピーしました'); } catch { toast('コピーできませんでした'); }
+    try { await navigator.clipboard.writeText(d.text); toast(T('全文をコピーしました')); } catch { toast(T('コピーできませんでした')); }
   }
   function build(d) {
     d.stat = el('span', { class: 'stat' });
@@ -145,7 +146,7 @@ export function createDocs(c) {
     d.warn = el('div');
     d.head = el('div', { class: 'dochead' });
     d.body = el('div', { class: 'docbody' });
-    d.area = el('textarea', { spellcheck: false, placeholder: 'ここに入力すると、自動で保存され、ほかのデバイスにも届きます', ariaLabel: '本文', oninput: () => { d.text = d.area.value; status(d); later(d); }, onblur: () => save(d) });
+    d.area = el('textarea', { spellcheck: false, placeholder: T('ここに入力すると、自動で保存され、ほかのデバイスにも届きます'), ariaLabel: T('本文'), oninput: () => { d.text = d.area.value; status(d); later(d); }, onblur: () => save(d) });
     d.area.addEventListener('keydown', e => {
       if (e.isComposing || e.keyCode === 229) return;
       if (e.key === 'Tab' && !e.shiftKey) { e.preventDefault(); document.execCommand('insertText', false, '    '); }
@@ -158,19 +159,19 @@ export function createDocs(c) {
     const mode = (v, label) => el('button', { class: d.mode === v ? 'on' : '', onclick: () => { d.mode = v; draw(d); if (v === 'edit' && !narrow) d.area.focus(); } }, label);
     const btn = (ic, label, act, cls = '') => el('button', { class: 'btn ' + cls, title: label, onclick: act }, svg(icon(ic, 18)), el('span', { class: narrow ? 'hide' : 'lbl' }, label));
     d.head.replaceChildren(...[
-      el('div', { class: 'docname' }, el('b', {}, base(d.path)), el('small', {}, dirOf(d.path) || 'ホーム')),
-      d.md ? el('div', { class: 'seg txt' }, mode('edit', '編集'), mode('view', 'プレビュー')) : null,
-      el('button', { class: 'btn go', onclick: () => copy(d) }, svg(icon('copy', 18)), narrow ? 'コピー' : '全文をコピー'),
-      f ? btn('down', 'ダウンロード', () => c.download([f])) : null,
-      f && c.canOpen(f) ? btn('open', 'アプリで開く', async () => { await save(d); c.openApp(f); }) : null,
+      el('div', { class: 'docname' }, el('b', {}, base(d.path)), el('small', {}, dirOf(d.path) || T('ホーム'))),
+      d.md ? el('div', { class: 'seg txt' }, mode('edit', T('編集')), mode('view', T('プレビュー'))) : null,
+      el('button', { class: 'btn go', onclick: () => copy(d) }, svg(icon('copy', 18)), narrow ? T('コピー') : T('全文をコピー')),
+      f ? btn('down', T('ダウンロード'), () => c.download([f])) : null,
+      f && c.canOpen(f) ? btn('open', T('アプリで開く'), async () => { await save(d); c.openApp(f); }) : null,
     ].filter(Boolean));
     const note = (text, ...acts) => el('div', { class: 'note warn' }, el('div', { class: 'grow' }, text), ...acts);
     const act = (label, fn) => el('button', { class: 'btn', onclick: fn }, label);
     d.warn.replaceChildren(...[
-      d.conflict ? note('ほかのデバイスでも編集されています。', act('最新の内容を読み込む', () => { d.text = d.saved; d.conflict = false; load(d); }), act('自分の内容を別名で保存', () => saveAs(d))) : null,
-      d.gone ? note('このファイルは移動または削除されました。', d.loaded ? act('別名で保存', () => saveAs(d)) : act('閉じる', () => drop(d))) : null,
-      d.readonly ? note(d.readonly) : null,
-      d.error ? note(d.error, act('再試行', () => d.loaded ? save(d) : load(d))) : null,
+      d.conflict ? note(T('ほかのデバイスでも編集されています。'), act(T('最新の内容を読み込む'), () => { d.text = d.saved; d.conflict = false; load(d); }), act(T('自分の内容を別名で保存'), () => saveAs(d))) : null,
+      d.gone ? note(T('このファイルは移動または削除されました。'), d.loaded ? act(T('別名で保存'), () => saveAs(d)) : act(T('閉じる'), () => drop(d))) : null,
+      d.readonly ? note(T(d.readonly)) : null,
+      d.error ? note(T(d.error), act(T('再試行'), () => d.loaded ? save(d) : load(d))) : null,
     ].filter(Boolean));
     d.area.readOnly = !!d.readonly || !d.loaded;
     if (d.loaded && d.area.value !== d.text) d.area.value = d.text;
@@ -218,5 +219,10 @@ export function createDocs(c) {
   addEventListener('pagehide', saveAll);
   addEventListener('beforeunload', e => { if (docs.some(dirty)) { saveAll(); e.preventDefault(); } });
 
-  return { open, show, sync, moved, active: () => active };
+  // 言語が変わったら、入力欄の中身とカーソルを残したまま、まわりの言葉だけを描き直す。
+  function repaint() {
+    for (const d of docs) if (d.view) { d.area.placeholder = T('ここに入力すると、自動で保存され、ほかのデバイスにも届きます'); d.area.ariaLabel = T('本文'); draw(d); }
+    if (c.state()) drawTabs();
+  }
+  return { open, show, sync, moved, repaint, active: () => active };
 }

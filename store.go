@@ -9,11 +9,13 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log"
 	"os"
 	"path"
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -30,10 +32,13 @@ const (
 )
 
 var (
-	errGone     = errors.New("共有フォルダが見つかりません")
-	errBadPath  = errors.New("この名前は使用できません。先頭のドットや、: / \\ * ? などの記号は使えません")
-	errStale    = errors.New("ほかのデバイスで更新されています")
-	errNotFound = errors.New("ファイルが見つかりません")
+	errGone       = errors.New("共有フォルダが見つかりません")
+	errBadPath    = errors.New("この名前は使用できません。先頭のドットや、: / \\ * ? などの記号は使えません")
+	errStale      = errors.New("ほかのデバイスで更新されています")
+	errNotFound   = errors.New("ファイルが見つかりません")
+	errLocalFirst = errors.New("手元の変更を先に取り込みます")
+	errExists     = errors.New("同じ名前の項目がすでにあります")
+	errHidden     = errors.New("名前がドットで始まるファイルと、OS や作成中の一時ファイルは共有できません")
 )
 
 // Origin は、ファイルを入れた端末や消した端末を表す。
@@ -59,6 +64,7 @@ type Entry struct {
 	Mtime     int64    `json:"mtime"`
 	Hash      string   `json:"hash,omitempty"`
 	Hist      []string `json:"hist,omitempty"`
+	Vers      []int64  `json:"vers,omitempty"`
 	Origin    Origin   `json:"origin"`
 	AddedAt   int64    `json:"addedAt"`
 	Ver       int64    `json:"ver"`
@@ -106,7 +112,7 @@ func nowMs() int64 { return time.Now().UnixMilli() }
 
 // key は、大文字と小文字、濁点の持ち方が違う同じ名前を 1 つにまとめる。
 // Mac と Windows の既定のファイルシステムが大文字と小文字を区別しないため。
-func key(p string) string { return strings.ToLower(composeKana(p)) }
+func key(p string) string { return strings.ToLower(compose(p)) }
 
 func openStore(dir string, self func() Origin, onDirty func()) (*Store, error) {
 	if err := os.MkdirAll(filepath.Join(dir, trashDir), 0o755); err != nil {
@@ -129,12 +135,22 @@ func openStore(dir string, self func() Origin, onDirty func()) (*Store, error) {
 			Entries []*Entry `json:"entries"`
 		}
 		if err := json.Unmarshal(b, &saved); err != nil {
-			root.Close()
-			return nil, fmt.Errorf("共有フォルダの記録を読めません: %w", err)
+			// 電源断などで記録が壊れても、ファイルは残っている。記録を脇に置き、フォルダの中身から作り直す。
+			log.Println("共有フォルダの記録を作り直します:", err)
+			if err := root.Rename(indexFile, fmt.Sprintf("%s.broken-%d", indexFile, nowMs())); err != nil {
+				root.Close()
+				return nil, err
+			}
+			break
 		}
 		s.seq = saved.Seq
 		for _, e := range saved.Entries {
-			s.m[key(e.Path)] = e
+			if e == nil || !validPath(e.Path) {
+				continue
+			}
+			if o := s.m[key(e.Path)]; o == nil || e.newerThan(o) {
+				s.m[key(e.Path)] = e
+			}
 		}
 	case !errors.Is(err, fs.ErrNotExist):
 		root.Close()
@@ -181,7 +197,7 @@ func (s *Store) Flush() error {
 	if err == nil {
 		if !s.Alive() {
 			err = errGone
-		} else if err = s.root.WriteFile(indexFile+".new", b, 0o600); err == nil {
+		} else if err = s.writeSync(indexFile+".new", b); err == nil {
 			err = s.root.Rename(indexFile+".new", indexFile)
 		}
 	}
@@ -189,6 +205,22 @@ func (s *Store) Flush() error {
 		s.mu.Lock()
 		s.dirty = true
 		s.mu.Unlock()
+	}
+	return err
+}
+
+// writeSync は、電源が急に切れても空のファイルが残らないよう、書き切ってから返す。
+func (s *Store) writeSync(p string, b []byte) error {
+	f, err := s.root.OpenFile(p, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(b)
+	if err == nil {
+		err = f.Sync()
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
 	}
 	return err
 }
@@ -212,18 +244,44 @@ func nextVer(old *Entry) int64 {
 	return v
 }
 
-func histOf(old *Entry) []string {
-	if old == nil || old.Hash == "" {
+// tag は、履歴に残す目印を返す。フォルダには中身のハッシュが無いので、決まった文字にする。
+func (e *Entry) tag() string {
+	if e.Dir {
+		return "dir"
+	}
+	return e.Hash
+}
+
+// replaces は、e が o を知ったうえで置き換えたものかを返す。違うなら、別々に作られたもの同士である。
+func (e *Entry) replaces(o *Entry) bool {
+	return e.newerThan(o) && e.knows(o)
+}
+
+// knows は、o が e の前の版かを返す。
+// 中身の目印だけで見ると、A、B、A と元に戻した今の A まで前の版と取り違えて消してしまうので、版の番号も見る。
+// 1.0.0 の PC は番号を残さない。番号の記録より前の版は、目印だけで判断する。
+func (e *Entry) knows(o *Entry) bool {
+	if !slices.Contains(e.Hist, o.tag()) {
+		return false
+	}
+	return len(e.Vers) == 0 || o.Ver < e.Vers[0] || slices.Contains(e.Vers, o.Ver)
+}
+
+func versOf(old *Entry) []int64 {
+	if old == nil {
 		return nil
 	}
-	h := old.Hist
-	if !slices.Contains(h, old.Hash) {
-		h = append(slices.Clone(h), old.Hash)
+	v := append(slices.Clone(old.Vers), old.Ver)
+	return v[max(0, len(v)-histMax):]
+}
+
+func histOf(old *Entry) []string {
+	if old == nil || old.tag() == "" {
+		return nil
 	}
-	if len(h) > histMax {
-		h = h[len(h)-histMax:]
-	}
-	return h
+	h := slices.DeleteFunc(slices.Clone(old.Hist), func(t string) bool { return t == old.tag() })
+	h = append(h, old.tag())
+	return h[max(0, len(h)-histMax):]
 }
 
 func (s *Store) Snapshot() []Entry {
@@ -335,7 +393,7 @@ func (s *Store) Scan() error {
 	missing := map[string]bool{}
 	for k, it := range disk {
 		e := s.m[k]
-		if e == nil || e.Deleted || e.Dir != it.dir || !it.is(e.Local) || (e.have() && composeKana(it.path) != e.Path) {
+		if e == nil || e.Deleted || e.Dir != it.dir || !it.is(e.Local) || (e.have() && compose(it.path) != e.Path) {
 			changed = append(changed, it)
 		}
 	}
@@ -398,7 +456,16 @@ func (s *Store) adopt(it diskItem, hash string, missing map[string]bool) {
 	if cur, err := s.stat(it.path); err != nil || cur != it {
 		return
 	}
-	p := composeKana(it.path)
+	p := compose(it.path)
+	if p != it.path {
+		// Mac は分かれた文字と 1 文字を同じ名前として扱うが、Windows では別なので、実物の名前もそろえる。
+		if _, err := s.root.Lstat(p); errors.Is(err, fs.ErrNotExist) {
+			if s.root.Rename(it.path, p) != nil {
+				return
+			}
+			it.path = p
+		}
+	}
 	local := &Local{Hash: hash, Size: it.size, Mtime: it.mtime}
 	e := s.m[key(p)]
 	if e != nil && !e.Deleted && e.Dir == it.dir {
@@ -406,7 +473,7 @@ func (s *Store) adopt(it diskItem, hash string, missing map[string]bool) {
 			n := *e
 			n.Local = local
 			if n.Path != p {
-				n.Path, n.Ver, n.By = p, nextVer(e), s.self()
+				n.Path, n.Ver, n.Vers, n.By = p, nextVer(e), versOf(e), s.self()
 			}
 			s.put(&n)
 			return
@@ -422,7 +489,7 @@ func (s *Store) adopt(it diskItem, hash string, missing map[string]bool) {
 		}
 	}
 	me := s.self()
-	n := &Entry{Path: p, Dir: it.dir, Size: it.size, Mtime: it.mtime, Hash: hash, Hist: histOf(e),
+	n := &Entry{Path: p, Dir: it.dir, Size: it.size, Mtime: it.mtime, Hash: hash, Hist: histOf(e), Vers: versOf(e),
 		Origin: me, AddedAt: nowMs(), Ver: nextVer(e), By: me, Local: local}
 	// ほかのアプリでの編集では、追加元と追加日時を変えない。
 	if e != nil && !e.Deleted && !e.Dir && !it.dir {
@@ -430,6 +497,7 @@ func (s *Store) adopt(it diskItem, hash string, missing map[string]bool) {
 		s.put(n)
 		return
 	}
+	s.spare(p, hash)
 	// 名前の変更と移動は「消えた」と「増えた」に見えるので、中身が同じなら入れた端末を引き継ぐ。
 	if !it.dir {
 		// 増えた側は 1 回待ってから取り込むため、直前に消えたと記録したものも候補にする。
@@ -447,13 +515,11 @@ func (s *Store) adopt(it diskItem, hash string, missing map[string]bool) {
 // setAside は、別々に変更された 2 つのうち片方を、別の名前で残す。
 // どの PC で行っても同じ名前になるので、残した側が二重に増えない。
 func (s *Store) setAside(diskPath, hash string, origin, by Origin, addedAt, ver int64) error {
-	base := composeKana(diskPath)
-	ext := path.Ext(base)
-	stem := strings.TrimSuffix(base, ext)
+	base := compose(diskPath)
 	for i := 1; i < 100; i++ {
-		p := fmt.Sprintf("%s (%s の版)%s", stem, cleanName(by.Name), ext)
+		p := withSuffix(base, fmt.Sprintf(" (%s)", cleanName(by.Name)))
 		if i > 1 {
-			p = fmt.Sprintf("%s (%s の版 %d)%s", stem, cleanName(by.Name), i, ext)
+			p = withSuffix(base, fmt.Sprintf(" (%s %d)", cleanName(by.Name), i))
 		}
 		if o := s.m[key(p)]; o != nil && !o.Deleted && o.Hash != hash {
 			continue
@@ -468,16 +534,78 @@ func (s *Store) setAside(diskPath, hash string, origin, by Origin, addedAt, ver 
 		if err != nil {
 			return err
 		}
-		s.put(&Entry{Path: p, Size: it.size, Mtime: it.mtime, Hash: hash, Origin: origin, AddedAt: addedAt,
+		// 前に消した名前を使うときは、その削除より新しくしないと、ほかの PC が消してしまう。
+		s.spare(p, hash)
+		o := s.m[key(p)]
+		if o != nil {
+			ver = max(ver, o.Ver+1)
+		}
+		s.put(&Entry{Path: p, Size: it.size, Mtime: it.mtime, Hash: hash, Hist: histOf(o), Vers: versOf(o), Origin: origin, AddedAt: addedAt,
 			Ver: ver, By: by, Local: &Local{Hash: hash, Size: it.size, Mtime: it.mtime}})
 		return nil
 	}
 	return errors.New("別名を付けられませんでした")
 }
 
+// spare は、同じ名前で新しいものを置く前に、ゴミ箱にある古い方の記録を別の名前へ移す。
+// 記録は名前ごとに 1 つなので、移さないと古い方を復元できなくなる。
+func (s *Store) spare(p, hash string) {
+	e := s.m[key(p)]
+	limit := time.Now().Add(-trashKeep).UnixMilli()
+	if e == nil || !e.Deleted || e.Dir || e.Purged || e.Hash == hash || e.DeletedAt < limit {
+		return
+	}
+	for _, o := range s.m {
+		if o != e && o.Deleted && !o.Dir && !o.Purged && o.Hash == e.Hash && o.DeletedAt >= limit {
+			return // 同じ中身が、別の名前でゴミ箱に残っている。
+		}
+	}
+	for i := 2; i < 1000; i++ {
+		to := numbered(e.Path, i)
+		o := s.m[key(to)]
+		if o != nil && (!o.Deleted || (!o.Dir && !o.Purged && o.DeletedAt >= limit)) {
+			continue
+		}
+		if _, err := s.root.Lstat(to); err == nil {
+			continue
+		}
+		n := *e
+		n.Path, n.Ver, n.Hist, n.Vers, n.Seq = to, nextVer(o), histOf(o), versOf(o), 0
+		s.put(&n)
+		return
+	}
+}
+
+// retire は、置き換えられるファイルをゴミ箱へ移す。続けて spare を呼び、記録も残す。
+func (s *Store) retire(e *Entry, by Origin) error {
+	if it, err := s.stat(e.Path); err == nil {
+		if !it.is(e.Local) {
+			return errStale
+		}
+		if err := s.trashFile(e.Path, e.Local.Hash); err != nil {
+			return err
+		}
+	}
+	n := *e
+	s.tombstone(&n, e, by)
+	s.put(&n)
+	return nil
+}
+
+// checkParent は、p の途中にファイルがあってフォルダを作れないときに、その名前を知らせる。
+func (s *Store) checkParent(p string) error {
+	for d := path.Dir(p); d != "."; d = path.Dir(d) {
+		fi, err := s.root.Lstat(d)
+		if e := s.m[key(d)]; (e != nil && !e.Deleted && !e.Dir) || (err == nil && !fi.IsDir()) {
+			return fmt.Errorf("「%s」という名前のファイルがあるため、同じ名前のフォルダを作れません", path.Base(d))
+		}
+	}
+	return nil
+}
+
 func (s *Store) tombstone(n, old *Entry, by Origin) {
 	n.Deleted, n.DeletedAt, n.Purged = true, nowMs(), false
-	n.Ver, n.By, n.Hist = nextVer(old), by, histOf(old)
+	n.Ver, n.By, n.Hist, n.Vers = nextVer(old), by, histOf(old), versOf(old)
 	n.Local = nil
 	if n.Hash != "" {
 		_, err := s.root.Lstat(trashDir + "/" + n.Hash)
@@ -501,18 +629,68 @@ func (s *Store) Merge(remote []Entry) bool {
 		}
 		l := s.m[key(r.Path)]
 		if l == nil {
+			if r.Deleted && !r.Dir {
+				_, err := s.root.Lstat(trashDir + "/" + r.Hash)
+				r.Trash = err == nil
+			}
 			s.put(&r)
+			continue
+		}
+		if !l.Deleted && !r.Deleted && l.Dir != r.Dir {
+			done = s.mergeKinds(l, &r, done) && done
 			continue
 		}
 		if !r.newerThan(l) {
 			continue
 		}
-		if !l.Deleted && !r.Deleted && l.Dir != r.Dir {
-			continue
+		if l.Deleted && !r.knows(l) {
+			// 相手が知らないうちに消していたもの。上書きせず、別の名前でゴミ箱に残す。
+			s.spare(l.Path, r.Hash)
 		}
 		done = s.mergeOne(l, &r) && done
 	}
 	return done
+}
+
+// mergeKinds は、同じ名前のファイルとフォルダがあるときに、どちらを残すかを決める。
+// 片方がもう片方を消して作り直したものなら新しい方に従い、別々に作られたものならフォルダを残してファイルに別名を付ける。
+func (s *Store) mergeKinds(l, r *Entry, ready bool) bool {
+	if l.replaces(r) {
+		return true
+	}
+	if l.Dir {
+		if !r.replaces(l) {
+			return true
+		}
+		if !ready {
+			return false
+		}
+		s.removeDir(l.Path)
+		if _, err := s.root.Lstat(l.Path); err == nil {
+			// 中に新しいファイルが増えていたので、フォルダを残す。
+			n := *l
+			n.Ver, n.Vers, n.By = r.Ver+1, versOf(l), s.self()
+			s.put(&n)
+			return true
+		}
+		s.put(r)
+		return true
+	}
+	if it, err := s.stat(l.Path); err == nil {
+		switch {
+		case !it.is(l.Local) || !l.have():
+			return false
+		case r.replaces(l):
+			err = s.trashFile(l.Path, l.Hash)
+		default:
+			err = s.setAside(l.Path, l.Hash, l.Origin, l.By, l.AddedAt, l.Ver)
+		}
+		if err != nil {
+			return false
+		}
+	}
+	s.put(r)
+	return true
 }
 
 func (s *Store) mergeOne(l, r *Entry) bool {
@@ -525,11 +703,11 @@ func (s *Store) mergeOne(l, r *Entry) bool {
 			return false
 		}
 	}
-	known := l.Dir || l.Hash == r.Hash || slices.Contains(r.Hist, l.Hash)
+	known := l.Dir || l.Hash == r.Hash || r.knows(l)
 	if r.Deleted {
 		if !l.Deleted && !known {
 			n := *l
-			n.Ver, n.By = r.Ver+1, s.self()
+			n.Ver, n.Vers, n.By = r.Ver+1, versOf(l), s.self()
 			s.put(&n)
 			return true
 		}
@@ -570,7 +748,36 @@ func (s *Store) removeDir(p string) {
 	for _, junk := range []string{".DS_Store", "desktop.ini", "Thumbs.db"} {
 		s.root.Remove(p + "/" + junk)
 	}
-	s.root.Remove(p)
+	if err := s.root.Remove(p); err == nil || errors.Is(err, fs.ErrNotExist) || !s.onlyHidden(p) {
+		return
+	}
+	// 共有していない隠しファイルだけが残ると、フォルダが消えずに一覧へ戻ってくる。
+	// 利用者には見えていない中身なので、すぐには消さず、ゴミ箱と同じ期間だけ取っておく。
+	s.root.Rename(p, fmt.Sprintf("%s/%s%d-%s", trashDir, leftPrefix, nowMs(), randID(6)))
+}
+
+const leftPrefix = "left-"
+
+func (s *Store) onlyHidden(p string) bool {
+	ok := true
+	fs.WalkDir(s.root.FS(), p, func(q string, d fs.DirEntry, err error) error {
+		if err != nil {
+			ok = false
+			return fs.SkipAll
+		}
+		if q == p || !ignored(d.Name()) && (d.IsDir() || !d.Type().IsRegular()) {
+			return nil
+		}
+		if !ignored(d.Name()) {
+			ok = false
+			return fs.SkipAll
+		}
+		if d.IsDir() {
+			return fs.SkipDir
+		}
+		return nil
+	})
+	return ok
 }
 
 // Wanted は、この PC にまだ取り込んでいないものを小さい順に返す。
@@ -619,7 +826,19 @@ func (s *Store) Place(want Entry, r io.Reader) error {
 		return nil
 	}
 	if it, err := s.stat(e.Path); err == nil && !it.is(e.Local) {
-		return errors.New("手元の変更を先に取り込みます")
+		return errLocalFirst
+	} else if err == nil && s.inTrash(e.Local.Hash) {
+		// 置き換えられた古い中身は、この PC のゴミ箱にも残す。
+		if err := s.trashFile(e.Path, e.Local.Hash); err != nil {
+			return err
+		}
+		for _, o := range s.m {
+			if o.Deleted && !o.Dir && !o.Purged && o.Hash == e.Local.Hash && !o.Trash {
+				n := *o
+				n.Trash = true
+				s.put(&n)
+			}
+		}
 	}
 	if err := s.commitTmp(tmp, e.Path, e.Mtime); err != nil {
 		return err
@@ -634,6 +853,15 @@ func (s *Store) Place(want Entry, r io.Reader) error {
 	return nil
 }
 
+func (s *Store) inTrash(hash string) bool {
+	for _, e := range s.m {
+		if e.Deleted && !e.Dir && !e.Purged && e.Hash == hash {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *Store) writeTmp(r io.Reader) (name, hash string, size int64, err error) {
 	if !s.Alive() {
 		return "", "", 0, errGone
@@ -645,6 +873,9 @@ func (s *Store) writeTmp(r io.Reader) (name, hash string, size int64, err error)
 	}
 	h := sha256.New()
 	size, err = io.Copy(io.MultiWriter(f, h), r)
+	if err == nil {
+		err = f.Sync()
+	}
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
@@ -671,49 +902,100 @@ func (s *Store) commitTmp(tmp, p string, mtime int64) error {
 // Add は、画面から送られたファイルを入れる。
 // 同じ名前で中身が違うものがあれば番号を付け、中身も同じなら何もしない。
 func (s *Store) Add(dir, name string, mtime, size int64, by Origin, r io.Reader) (string, error) {
+	p, _, err := s.AddOver(dir, name, "", mtime, size, by, r)
+	return p, err
+}
+
+// AddOver は、over と中身が一致する同じ名前のファイルがあれば、ゴミ箱へ移して置き換える。
+// 確認の画面を出している間に変わっていたら置き換えず、番号を付けて両方残す。
+// 2 つ目の戻り値は、同じ中身がすでにあって何もしなかったことを表す。
+func (s *Store) AddOver(dir, name, over string, mtime, size int64, by Origin, r io.Reader) (string, bool, error) {
+	if ignored(name) {
+		return "", false, errHidden
+	}
 	name = cleanName(name)
 	p := path.Join(dir, name)
 	if !validPath(p) {
-		return "", errBadPath
+		return "", false, errBadPath
 	}
 	tmp, hash, n, err := s.writeTmp(r)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	defer s.root.Remove(tmp)
 	if size >= 0 && n != size {
-		return "", errors.New("接続が切れました")
+		return "", false, errors.New("接続が切れました")
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	ext := path.Ext(p)
-	stem := strings.TrimSuffix(p, ext)
+	if err := s.checkParent(p); err != nil {
+		return "", false, err
+	}
+	first := p
 	for i := 2; ; i++ {
 		e := s.m[key(p)]
 		_, derr := s.root.Lstat(p)
-		if e != nil && !e.Deleted && e.Hash == hash && e.have() {
-			return e.Path, nil
+		if e != nil && !e.Deleted && !e.Dir && e.Hash == hash && e.have() {
+			return e.Path, true, nil
+		}
+		if i == 2 && over != "" && e != nil && !e.Deleted && !e.Dir && e.Hash == over {
+			if err := s.retire(e, by); err == nil {
+				p = e.Path
+				break
+			} else if !errors.Is(err, errStale) {
+				return "", false, err
+			}
 		}
 		if (e == nil || e.Deleted) && errors.Is(derr, fs.ErrNotExist) {
 			break
 		}
-		p = fmt.Sprintf("%s (%d)%s", stem, i, ext)
+		p = numbered(first, i)
 	}
 	if err := s.commitTmp(tmp, p, mtime); err != nil {
-		return "", err
+		return "", false, err
 	}
 	it, err := s.stat(p)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
+	s.spare(p, hash)
 	old := s.m[key(p)]
-	s.put(&Entry{Path: p, Size: it.size, Mtime: it.mtime, Hash: hash, Hist: histOf(old), Origin: by, AddedAt: nowMs(),
+	s.put(&Entry{Path: p, Size: it.size, Mtime: it.mtime, Hash: hash, Hist: histOf(old), Vers: versOf(old), Origin: by, AddedAt: nowMs(),
 		Ver: nextVer(old), By: by, Local: &Local{Hash: hash, Size: it.size, Mtime: it.mtime}})
-	return p, nil
+	return p, false, nil
+}
+
+// Found は、入れようとした名前ですでにある項目を表す。
+type Found struct {
+	Path   string `json:"path"`
+	Dir    bool   `json:"dir"`
+	Size   int64  `json:"size"`
+	Mtime  int64  `json:"mtime"`
+	Hash   string `json:"hash"`
+	Origin Origin `json:"origin"`
+	Free   string `json:"free"`
+}
+
+// Clash は、dir に name を入れるとぶつかる項目を返す。ぶつからなければ nil を返す。
+func (s *Store) Clash(dir, name string) *Found {
+	name = cleanName(name)
+	e, ok := s.Get(path.Join(dir, name))
+	if !ok || e.Deleted {
+		return nil
+	}
+	return &Found{e.Path, e.Dir, e.Size, e.Mtime, e.Hash, e.Origin, s.freeName(dir, name, "")}
+}
+
+// Ensure は、フォルダが無ければ作る。すでにあればそのまま使う。
+func (s *Store) Ensure(p string, by Origin) error {
+	if e, ok := s.Get(p); ok && !e.Deleted && e.Dir {
+		return nil
+	}
+	return s.Mkdir(p, by)
 }
 
 func (s *Store) Mkdir(p string, by Origin) error {
-	p = composeKana(p)
+	p = compose(p)
 	if !validPath(p) || cleanName(path.Base(p)) != path.Base(p) {
 		return errBadPath
 	}
@@ -724,12 +1006,19 @@ func (s *Store) Mkdir(p string, by Origin) error {
 	defer s.mu.Unlock()
 	old := s.m[key(p)]
 	if old != nil && !old.Deleted {
-		return errors.New("同じ名前の項目がすでにあります")
+		return errExists
+	}
+	if fi, err := s.root.Lstat(p); err == nil && !fi.IsDir() {
+		return errExists
+	}
+	if err := s.checkParent(p); err != nil {
+		return err
 	}
 	if err := s.root.MkdirAll(p, 0o755); err != nil {
 		return err
 	}
-	s.put(&Entry{Path: p, Dir: true, Origin: by, AddedAt: nowMs(), Ver: nextVer(old), By: by, Local: &Local{}})
+	s.spare(p, "")
+	s.put(&Entry{Path: p, Dir: true, Hist: histOf(old), Vers: versOf(old), Origin: by, AddedAt: nowMs(), Ver: nextVer(old), By: by, Local: &Local{}})
 	return nil
 }
 
@@ -766,7 +1055,7 @@ func (s *Store) Write(p, base string, body []byte, by Origin) (string, error) {
 	}
 	n := *e
 	n.Hash, n.Size, n.Mtime, n.Hist = hash, it.size, it.mtime, histOf(e)
-	n.Ver, n.By = nextVer(e), by
+	n.Ver, n.Vers, n.By = nextVer(e), versOf(e), by
 	n.Local = &Local{Hash: hash, Size: it.size, Mtime: it.mtime}
 	s.put(&n)
 	return hash, nil
@@ -775,36 +1064,58 @@ func (s *Store) Write(p, base string, body []byte, by Origin) (string, error) {
 // Move は、名前の変更と移動を行う。フォルダは中身ごと動かす。
 // ほかの PC には「古い名前を消した」と「新しい名前を足した」として伝わり、中身は手元から移すので送り直さない。
 func (s *Store) Move(from, to string, by Origin) error {
-	to = composeKana(to)
+	_, err := s.MoveOver(from, to, "", by)
+	return err
+}
+
+// MoveOver は、移動先に同じ名前があるときの扱いを on で選ぶ。
+// both は番号を付けて両方残し、replace は元のファイルをゴミ箱へ移して置き換える。空なら断る。
+func (s *Store) MoveOver(from, to, on string, by Origin) (string, error) {
+	to = compose(to)
 	if !validPath(to) || cleanName(path.Base(to)) != path.Base(to) {
-		return errBadPath
+		return "", errBadPath
 	}
 	if !s.Alive() {
-		return errGone
+		return "", errGone
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	kf, kt := key(from), key(to)
 	top := s.m[kf]
 	if top == nil || top.Deleted {
-		return errNotFound
+		return "", errNotFound
 	}
 	if top.Path == to {
-		return nil
+		return to, nil
 	}
 	if strings.HasPrefix(kt, kf+"/") {
-		return errors.New("フォルダをその中に移動することはできません")
+		return "", errors.New("フォルダをその中に移動することはできません")
 	}
 	if d := path.Dir(to); d != "." {
 		if e := s.m[key(d)]; e == nil || e.Deleted || !e.Dir {
-			return errors.New("移動先のフォルダが見つかりません")
+			return "", errors.New("移動先のフォルダが見つかりません")
 		}
 	}
-	if kf != kt {
-		_, err := s.root.Lstat(to)
-		if e := s.m[kt]; (e != nil && !e.Deleted) || !errors.Is(err, fs.ErrNotExist) {
-			return errors.New("同じ名前の項目がすでにあります")
+	var over *Entry
+	for i := 2; kf != kt; i++ {
+		e := s.m[kt]
+		if _, err := s.root.Lstat(to); (e == nil || e.Deleted) && errors.Is(err, fs.ErrNotExist) {
+			break
 		}
+		if on == "replace" && i == 2 && e != nil && !e.Deleted && !e.Dir && !top.Dir {
+			over, to = e, e.Path
+			break
+		}
+		if on != "both" {
+			return "", errExists
+		}
+		if i == 2 {
+			from = to
+		}
+		if to = numbered(from, i); top.Dir {
+			to = from + fmt.Sprintf(" %d", i)
+		}
+		kt = key(to)
 	}
 	var list []*Entry
 	for k, e := range s.m {
@@ -813,27 +1124,33 @@ func (s *Store) Move(from, to string, by Origin) error {
 		}
 		// 手元に最新の中身が無いまま動かすと、唯一の中身を失うことがある。
 		if !e.have() && !(e.Dir && e.Local != nil) {
-			return errors.New("同期が終わっていない項目があります。完了してからもう一度お試しください")
+			return "", errors.New("同期が終わっていない項目があります。完了してからもう一度お試しください")
 		}
 		if it, err := s.stat(e.Path); err != nil || !it.is(e.Local) {
-			return errors.New("変更を反映しています。少し待ってからもう一度お試しください")
+			return "", errors.New("変更を反映しています。少し待ってからもう一度お試しください")
 		}
 		list = append(list, e)
 	}
+	if over != nil {
+		if err := s.retire(over, by); err != nil {
+			return "", err
+		}
+	}
 	if err := s.root.Rename(top.Path, to); err != nil {
-		return fmt.Errorf("「%s」を変更できません。ほかのアプリで開いていないか確認してください", path.Base(top.Path))
+		return "", fmt.Errorf("「%s」を変更できません。ほかのアプリで開いていないか確認してください", path.Base(top.Path))
 	}
 	for _, e := range list {
 		p := to + e.Path[len(top.Path):]
 		n := *e
 		n.Path, n.By = p, by
 		if kf == kt {
-			n.Ver = nextVer(e)
+			n.Ver, n.Vers = nextVer(e), versOf(e)
 			s.put(&n)
 			continue
 		}
+		s.spare(p, e.Hash)
 		at := s.m[key(p)]
-		n.Ver, n.Hist, n.Seq = nextVer(at), histOf(at), 0
+		n.Ver, n.Hist, n.Vers, n.Seq = nextVer(at), histOf(at), versOf(at), 0
 		s.put(&n)
 		// 中身は新しい名前で残っているので、ゴミ箱には出さない。
 		old := *e
@@ -841,7 +1158,7 @@ func (s *Store) Move(from, to string, by Origin) error {
 		old.Purged, old.Trash = true, false
 		s.put(&old)
 	}
-	return nil
+	return to, nil
 }
 
 // Delete は、ファイルをゴミ箱へ移し、削除したことを記録する。フォルダは中身ごと消す。
@@ -921,10 +1238,16 @@ func (s *Store) Restore(p string, by Origin, open func(hash string) (io.ReadClos
 	defer s.mu.Unlock()
 	cur := s.m[key(p)]
 	if cur == nil || !cur.Deleted {
-		return errors.New("同じ名前の項目がすでにあります")
+		return errExists
+	}
+	if cur.Hash != hash || cur.Purged {
+		return errNotFound
 	}
 	if _, err := s.root.Lstat(cur.Path); err == nil {
-		return errors.New("同じ名前の項目がすでにあります")
+		return errExists
+	}
+	if err := s.checkParent(cur.Path); err != nil {
+		return err
 	}
 	if err := s.commitTmp(tmp, cur.Path, cur.Mtime); err != nil {
 		return err
@@ -935,7 +1258,7 @@ func (s *Store) Restore(p string, by Origin, open func(hash string) (io.ReadClos
 	}
 	n := *cur
 	n.Deleted, n.DeletedAt, n.Trash = false, 0, false
-	n.Ver, n.By, n.Hist = nextVer(cur), by, histOf(cur)
+	n.Ver, n.By, n.Hist, n.Vers = nextVer(cur), by, histOf(cur), versOf(cur)
 	n.Local = &Local{Hash: hash, Size: it.size, Mtime: it.mtime}
 	s.put(&n)
 	return nil
@@ -947,8 +1270,15 @@ func (s *Store) Purge(by Origin) {
 	for _, e := range s.m {
 		if e.Deleted && !e.Purged {
 			n := *e
-			n.Purged, n.Ver, n.By = true, nextVer(e), by
+			n.Purged, n.Ver, n.Vers, n.By = true, nextVer(e), versOf(e), by
 			s.put(&n)
+		}
+	}
+	if items, err := fs.ReadDir(s.root.FS(), trashDir); err == nil {
+		for _, it := range items {
+			if strings.HasPrefix(it.Name(), leftPrefix) {
+				s.root.RemoveAll(trashDir + "/" + it.Name())
+			}
 		}
 	}
 	s.mu.Unlock()
@@ -978,6 +1308,13 @@ func (s *Store) SweepTrash() {
 		return
 	}
 	for _, it := range items {
+		if rest, ok := strings.CutPrefix(it.Name(), leftPrefix); ok {
+			at, _, _ := strings.Cut(rest, "-")
+			if ms, err := strconv.ParseInt(at, 10, 64); err != nil || ms < limit {
+				s.root.RemoveAll(trashDir + "/" + it.Name())
+			}
+			continue
+		}
 		if !keep[it.Name()] {
 			s.root.Remove(trashDir + "/" + it.Name())
 		}

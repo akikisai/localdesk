@@ -198,6 +198,11 @@ func gcm(k []byte) cipher.AEAD {
 }
 
 func (n *Node) pairRoutes(mux *http.ServeMux) {
+	// 同じ Wi-Fi に流している知らせと同じ中身を返す。
+	mux.HandleFunc("GET /pair/who", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(n.makeBeacon(false))
+	})
 	mux.HandleFunc("POST /pair/start", func(w http.ResponseWriter, r *http.Request) {
 		var in pairStart
 		if json.NewDecoder(io.LimitReader(r.Body, 4000)).Decode(&in) != nil || in.ID == "" || len(in.ID) > 40 || len(in.Commit) != 32 {
@@ -382,7 +387,7 @@ func (n *Node) answerPair(ok bool) {
 }
 
 func (n *Node) pairClient() *http.Client {
-	return &http.Client{Timeout: 8 * time.Second, Transport: &http.Transport{
+	return &http.Client{Timeout: 8 * time.Second, CheckRedirect: stay, Transport: &http.Transport{
 		// 登録前なので相手の証明書はまだ確かめられない。代わりに、両方の画面の番号を人が見比べる。
 		TLSClientConfig: &tls.Config{InsecureSkipVerify: true, MinVersion: tls.VersionTLS13},
 	}}

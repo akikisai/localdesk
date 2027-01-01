@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -43,7 +44,7 @@ func startPCWith(t *testing.T, name string, mac func(string) string) *pc {
 	if err := n.Start(); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(n.Stop)
+	t.Cleanup(func() { n.Stop(); <-n.ended })
 	jar, _ := cookiejar.New(nil)
 	p := &pc{n, t, filepath.Join(t.TempDir(), "LocalDesk"), &http.Client{Jar: jar}}
 	r, err := p.c.Get(n.localURL + "/?k=" + n.cfg.LocalToken)
@@ -112,10 +113,11 @@ func (p *pc) files() string {
 		}
 		if !d.IsDir() {
 			rel, _ := filepath.Rel(p.dir, f)
-			out = append(out, composeKana(rel)+"="+p.read(rel))
+			out = append(out, compose(rel)+"="+p.read(rel))
 		}
 		return nil
 	})
+	slices.Sort(out)
 	return strings.Join(out, "|")
 }
 
@@ -217,7 +219,7 @@ func TestConflictKeepsBoth(t *testing.T) {
 	time.Sleep(400 * time.Millisecond)
 	cut(a, false)
 	cut(b, false)
-	want := "x (A の版).txt=from A|x.txt=from B!"
+	want := "x (A).txt=from A|x.txt=from B!"
 	same(t, "両方残る", want, a, b)
 	time.Sleep(500 * time.Millisecond)
 	same(t, "増え続けない", want, a, b)
@@ -228,7 +230,7 @@ func TestConflictKeepsBoth(t *testing.T) {
 	time.Sleep(400 * time.Millisecond)
 	cut(a, false)
 	cut(b, false)
-	same(t, "削除より編集を残す", "x (A の版).txt=from A|x.txt=edited!!", a, b)
+	same(t, "削除より編集を残す", "x (A).txt=from A|x.txt=edited!!", a, b)
 }
 
 // 外付けディスクが外れたときに、全件の削除として広めない。
@@ -246,10 +248,30 @@ func TestMissingFolderIsNotDeletion(t *testing.T) {
 	eventually(t, "再開", func() bool { return a.getStore() != nil })
 	b.write("y.txt", "2")
 	same(t, "再開後", "x.txt=1|y.txt=2", a, b)
-	os.RemoveAll(a.dir)
+	// 中のファイルから順に消すと、ファイルの削除として扱われるので、フォルダごと動かす。
+	os.Rename(a.dir, filepath.Join(t.TempDir(), "捨てた"))
 	eventually(t, "気付く", func() bool { a.mu.Lock(); defer a.mu.Unlock(); return a.problem == "missing" })
 	a.post("/api/rebuild-folder", map[string]any{}, 200)
 	same(t, "作り直し", "x.txt=1|y.txt=2", a, b)
+}
+
+// 起動したまま記録だけが失われても、受け取り直してそろう。
+func TestIndexLostWhileRunning(t *testing.T) {
+	t.Parallel()
+	a, b := startPC(t, "A"), startPC(t, "B")
+	pair(t, a, b)
+	a.write("x.txt", "1")
+	b.write("y.txt", "2")
+	same(t, "準備", "x.txt=1|y.txt=2", a, b)
+	away := a.dir + "-away"
+	os.Rename(a.dir, away)
+	eventually(t, "気付く", func() bool { a.mu.Lock(); defer a.mu.Unlock(); return a.problem == "missing" })
+	os.Remove(filepath.Join(away, indexFile))
+	os.Remove(filepath.Join(away, "y.txt"))
+	os.Rename(away, a.dir)
+	same(t, "y が戻る", "x.txt=1|y.txt=2", a, b)
+	a.write("z.txt", "3")
+	same(t, "続けて届く", "x.txt=1|y.txt=2|z.txt=3", a, b)
 }
 
 func TestMoveWorkspace(t *testing.T) {
@@ -653,14 +675,14 @@ func TestImport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.Import("箱", full[:1], who); err == nil {
+	if _, err := st.Import("箱", full[:1], who, nil, " のコピー"); err == nil {
 		t.Fatal("自分の中へコピーできてしまった")
 	}
-	if got, err := st.Import("箱", full[1:], who); err != nil || got[0] != "箱/外.txt" {
+	if got, err := st.Import("箱", full[1:], who, nil, " のコピー"); err != nil || got[0] != "箱/外.txt" {
 		t.Fatal(got, err)
 	}
 	for _, want := range []string{"外 のコピー.txt", "外 のコピー 2.txt"} {
-		if got, err := st.Import("", full[1:], who); err != nil || got[0] != want {
+		if got, err := st.Import("", full[1:], who, nil, " のコピー"); err != nil || got[0] != want {
 			t.Fatal(got, err)
 		}
 	}
@@ -670,7 +692,7 @@ func TestImport(t *testing.T) {
 	os.WriteFile(filepath.Join(out, "資料", "図", "a.txt"), []byte("4"), 0o644)
 	os.WriteFile(filepath.Join(out, "資料", ".DS_Store"), []byte("x"), 0o644)
 	os.Symlink("/etc/hosts", filepath.Join(out, "資料", "リンク"))
-	if got, err := st.Import("", []string{filepath.Join(out, "資料")}, who); err != nil || got[0] != "資料" {
+	if got, err := st.Import("", []string{filepath.Join(out, "資料")}, who, nil, " のコピー"); err != nil || got[0] != "資料" {
 		t.Fatal(got, err)
 	}
 	same(t, "貼り付け後", "外 のコピー 2.txt=3|外 のコピー.txt=3|外.txt=3|箱/メモ.md=1|箱/中/深い.txt=2|箱/外.txt=3|資料/図/a.txt=4", a, b)

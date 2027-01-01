@@ -2,6 +2,7 @@ import { kindHere, kindLabel } from './kind.js';
 import { icon, device, fileIcon } from './icons.js';
 import { createDocs } from './docs.js';
 import { canRead, reader } from './reader.js';
+import { T, said, lang, chosen, useLang, fillPage, monthDay, LANGS } from './i18n.js';
 
 const $ = id => document.getElementById(id);
 const phone = ['iphone', 'ipad', 'android'].includes(kindHere());
@@ -50,10 +51,10 @@ function size(n) {
 function when(ms, full) {
   const d = new Date(ms), now = new Date(), diff = (now - d) / 1000;
   const hm = d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0');
-  const md = (d.getMonth() + 1) + '月' + d.getDate() + '日';
-  if (full) return (d.getFullYear() !== now.getFullYear() ? d.getFullYear() + '年' : '') + md + ' ' + hm;
-  if (diff < 60) return 'たった今';
-  if (diff < 3600) return Math.floor(diff / 60) + '分前';
+  const md = monthDay(d);
+  if (full) return (d.getFullYear() !== now.getFullYear() ? T('{0}年{1}', d.getFullYear(), md) : md) + ' ' + hm;
+  if (diff < 60) return T('たった今');
+  if (diff < 3600) return T('{0}分前', Math.floor(diff / 60));
   if (d.toDateString() === now.toDateString()) return hm;
   return d.getFullYear() === now.getFullYear() ? md : d.getFullYear() + '/' + (d.getMonth() + 1) + '/' + d.getDate();
 }
@@ -61,13 +62,13 @@ function when(ms, full) {
 async function api(path, body, method = 'POST') {
   let r;
   try {
-    r = await fetch(path, { method, headers: { 'X-LocalDesk': '1' }, body: body === undefined ? undefined : JSON.stringify(body) });
+    r = await fetch(path, { method, headers: { 'X-LocalDesk': '1', 'X-Lang': lang }, body: body === undefined ? undefined : JSON.stringify(body) });
   } catch {
-    throw new Error('PC に接続できません');
+    throw new Error(T('PC に接続できません'));
   }
-  if (r.status === 401) { location.replace('/join'); throw new Error('登録が必要です'); }
+  if (r.status === 401) { location.replace('/join'); throw new Error(said('登録が必要です')); }
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw Object.assign(new Error(j.error || '処理を完了できませんでした'), { status: r.status });
+  if (!r.ok) throw Object.assign(new Error(said(j.error || T('処理を完了できませんでした'))), { status: r.status });
   return j;
 }
 const attempt = async (f, done) => { try { const r = await f(); if (done) toast(done); return r; } catch (e) { toast(e.message); } };
@@ -104,10 +105,11 @@ async function load() {
   try {
     S = await api('/api/state', undefined, 'GET');
     setOffline(false);
+    if (S.lang !== chosen()) { useLang(S.lang); repaint(); }
     render();
   } catch (e) {
     if (S) setOffline(true);
-    else $('content').replaceChildren(el('div', { class: 'empty' }, el('b', {}, e.message), el('button', { class: 'btn', onclick: () => location.reload() }, '再試行')));
+    else $('content').replaceChildren(el('div', { class: 'empty' }, el('b', {}, e.message), el('button', { class: 'btn', onclick: () => location.reload() }, T('再試行'))));
   }
   loading = false;
   if (again) { again = false; load(); }
@@ -162,32 +164,32 @@ const goForward = () => { if (future.length) { past.push(spot()); go(future.pop(
 
 function renderSide() {
   const files = S.files.filter(f => !f.dir);
-  $('hostline').textContent = S.local ? S.host.name : S.host.name + ' に接続中';
+  $('hostline').textContent = S.local ? S.host.name : T('{0} に接続中', S.host.name);
   const nav = (id, ic, label, n) => {
     const on = !ui.dev && (id === 'trash' ? ui.trash : !ui.trash && ui.kind === id);
     return el('button', { class: on ? 'on' : '', onclick: () => go(id === 'trash' ? { trash: true } : { kind: id }) }, svg(icon(ic)), label, el('span', { class: 'n' }, n || ''));
   };
   $('nav').replaceChildren(
-    nav('all', 'home', 'ホーム', files.length),
-    nav('media', 'photo', '写真と動画', files.filter(f => isMedia(f.path)).length),
-    nav('doc', 'doc', '書類とその他', files.filter(f => !isMedia(f.path)).length),
-    nav('trash', 'trash', 'ゴミ箱', S.trash.length));
+    nav('all', 'home', T('ホーム'), files.length),
+    nav('media', 'photo', T('写真と動画'), files.filter(f => isMedia(f.path)).length),
+    nav('doc', 'doc', T('書類とその他'), files.filter(f => !isMedia(f.path)).length),
+    nav('trash', 'trash', T('ゴミ箱'), S.trash.length));
   $('devices').replaceChildren(...S.devices.map(d => {
     const n = files.filter(f => f.origin.id === d.id).length;
     const mine = d.id === S.me.id;
-    const state = mine ? 'このデバイス' : d.online ? 'オンライン' : 'オフライン';
-    return el('button', { class: (ui.dev === d.id ? 'on' : '') + (d.online || mine ? '' : ' off'), title: d.name + ' から追加したファイルを表示', onclick: () => go({ dev: d.id }) },
+    const state = mine ? T('このデバイス') : d.online ? T('オンライン') : T('オフライン');
+    return el('button', { class: (ui.dev === d.id ? 'on' : '') + (d.online || mine ? '' : ' off'), title: T('{0} から追加したファイルを表示', d.name), onclick: () => go({ dev: d.id }) },
       devIcon(d, 24), el('span', { class: 'nm' }, el('b', {}, d.name), el('small', {}, state)),
       n ? el('span', { class: 'n' }, n) : null, el('i', { class: 'dot' + (d.online || mine ? ' on' : '') }));
   }));
   $('sidefoot').replaceChildren(...(S.local ? [
-    el('button', { class: 'add', onclick: addDevice }, svg(icon('plus')), 'デバイスを追加'),
-    el('button', { onclick: () => attempt(() => api('/api/reveal', { Path: '' })) }, svg(icon('folder')), 'フォルダを開く'),
-    el('button', { onclick: settings }, svg(icon('gear')), '設定'),
-  ] : []));
+    el('button', { class: 'add', onclick: addDevice }, svg(icon('plus')), T('デバイスを追加')),
+    el('button', { onclick: () => attempt(() => api('/api/reveal', { Path: '' })) }, svg(icon('folder')), T('フォルダを開く')),
+    el('button', { onclick: settings }, svg(icon('gear')), T('設定')),
+  ] : [el('button', { onclick: languageDialog }, svg(icon('globe')), T('言語'))]));
 }
 
-const place = () => ui.trash ? 'ゴミ箱' : ui.dev ? S.devices.find(d => d.id === ui.dev)?.name || 'デバイス' : ui.kind !== 'all' ? (ui.kind === 'media' ? '写真と動画' : '書類とその他') : ui.dir ? base(ui.dir) : 'ホーム';
+const place = () => ui.trash ? T('ゴミ箱') : ui.dev ? S.devices.find(d => d.id === ui.dev)?.name || T('デバイス') : ui.kind !== 'all' ? (ui.kind === 'media' ? T('写真と動画') : T('書類とその他')) : ui.dir ? base(ui.dir) : T('ホーム');
 const canUp = () => !!(ui.dir || ui.dev || ui.trash || ui.kind !== 'all');
 function goUp() { const d = ui.dir; go({ dir: dirOf(d) }); if (d && !phone) only({ path: d }); }
 
@@ -199,21 +201,21 @@ function renderHead() {
   if (!ui.dir) c.push(el('span', { class: 'cur' }, here ? svg(icon(here, 17)) : devIcon(S.devices.find(d => d.id === ui.dev) || {}, 19), el('span', {}, place())));
   else {
     const seg = ui.dir.split('/');
-    c.push(crumb(phone ? '' : 'ホーム', '', 'home'));
+    c.push(crumb(phone ? '' : T('ホーム'), '', 'home'));
     seg.forEach((s, i) => { c.push(sep(), i === seg.length - 1 ? el('span', { class: 'cur' }, el('span', {}, s)) : crumb(s, seg.slice(0, i + 1).join('/'))); });
   }
   $('crumb').replaceChildren(...c);
   const nav = (ic, label, off, act) => el('button', { class: 'icon', title: label, ariaLabel: label, disabled: off, onclick: act }, svg(icon(ic, 19)));
-  $('move').replaceChildren(nav('back', '戻る', !past.length, goBack), nav('forward', '進む', !future.length, goForward), nav('above', '上のフォルダへ', !canUp(), goUp));
+  $('move').replaceChildren(nav('back', T('戻る'), !past.length, goBack), nav('forward', T('進む'), !future.length, goForward), nav('above', T('上のフォルダへ'), !canUp(), goUp));
   const seg = (v, ic, label) => el('button', { class: 'icon' + (ui.view === v ? ' on' : ''), title: label, ariaLabel: label, onclick: () => { ui.view = localStorage.view = v; render(); } }, svg(icon(ic)));
   const down = () => svg(icon('chevron', 14));
   if (phone) {
     const busy = ui.selecting || ui.sel.size;
     $('tools').replaceChildren(...[
-      el('button', { class: 'btn', onclick: () => { ui.selecting = !busy; ui.sel.clear(); render(); } }, busy ? 'キャンセル' : '選択'),
-      canMake() && !busy ? el('button', { class: 'icon', ariaLabel: '新規作成', onclick: e => dropMenu(e, makeItems()) }, svg(icon('plus'))) : null,
-      busy ? null : el('button', { class: 'icon', ariaLabel: '並べ替え', onclick: e => dropMenu(e, sortItems()) }, svg(icon('sort'))),
-      ui.trash && !busy ? el('button', { class: 'icon', ariaLabel: 'ゴミ箱を空にする', disabled: !S.trash.length, onclick: emptyTrash }, svg(icon('trash'))) : null,
+      el('button', { class: 'btn', onclick: () => { ui.selecting = !busy; ui.sel.clear(); render(); } }, busy ? T('キャンセル') : T('選択')),
+      canMake() && !busy ? el('button', { class: 'icon', ariaLabel: T('新規作成'), onclick: e => dropMenu(e, makeItems()) }, svg(icon('plus'))) : null,
+      busy ? null : el('button', { class: 'icon', ariaLabel: T('並べ替え'), onclick: e => dropMenu(e, sortItems()) }, svg(icon('sort'))),
+      ui.trash && !busy ? el('button', { class: 'icon', ariaLabel: T('ゴミ箱を空にする'), disabled: !S.trash.length, onclick: emptyTrash }, svg(icon('trash'))) : null,
     ].filter(Boolean));
   } else renderBar(seg, down);
   $('fab').hidden = ui.trash;
@@ -223,40 +225,46 @@ function renderBar(seg, down) {
   const list = picked(), one = list.length === 1, none = !list.length;
   const b = (ic, label, off, act, cls = '') => el('button', { class: 'cmd ' + cls, title: label, disabled: off, onclick: act }, svg(icon(ic, 18)), el('span', { class: 'lbl' }, label));
   $('bar').replaceChildren(...(ui.trash ? [
-    b('undo', '復元', none, () => restore(list)),
-    b('trash', 'ゴミ箱を空にする', !S.trash.length, emptyTrash, 'bad'),
+    b('undo', T('復元'), none, () => restore(list)),
+    b('trash', T('ゴミ箱を空にする'), !S.trash.length, emptyTrash, 'bad'),
   ] : [
-    el('button', { class: 'btn go up', onclick: () => $('pick').click() }, svg(icon('up', 18)), 'アップロード'),
-    el('button', { class: 'btn', disabled: !canMake(), onclick: e => dropMenu(e, makeItems()) }, svg(icon('plus', 18)), '新規', down()),
+    el('button', { class: 'btn go up', onclick: () => $('pick').click() }, svg(icon('up', 18)), T('アップロード')),
+    el('button', { class: 'btn', disabled: !canMake(), onclick: e => dropMenu(e, makeItems()) }, svg(icon('plus', 18)), T('新規'), down()),
     el('i', { class: 'vr' }),
-    S.local ? b('copy', 'コピー', none, () => copyFiles(list), 'ic') : null,
-    S.local ? b('paste', 'ペースト', !canMake(), pasteFiles, 'ic') : null,
-    b('pen', '名前を変更', !one, () => rename(list[0])),
-    b('down', 'ダウンロード', none, () => download(list)),
-    b('trash', '削除', none, () => remove(list), 'bad'),
+    S.local ? b('copy', T('コピー'), none, () => copyFiles(list), 'ic') : null,
+    S.local ? b('paste', T('ペースト'), !canMake(), pasteFiles, 'ic') : null,
+    b('pen', T('名前を変更'), !one, () => rename(list[0])),
+    b('down', T('ダウンロード'), none, () => download(list)),
+    b('trash', T('削除'), none, () => remove(list), 'bad'),
   ].filter(Boolean)), el('span', { class: 'gap' }),
-  el('button', { class: 'cmd', title: '並べ替え', onclick: e => dropMenu(e, sortItems()) }, svg(icon('sort', 18)), el('span', { class: 'lbl' }, SORTS()[ui.sort]), down()),
-  el('div', { class: 'seg' }, seg('grid', 'grid', 'グリッド表示'), seg('list', 'list', 'リスト表示')));
+  el('button', { class: 'cmd', title: T('並べ替え'), onclick: e => dropMenu(e, sortItems()) }, svg(icon('sort', 18)), el('span', { class: 'lbl' }, SORTS()[ui.sort]), down()),
+  el('div', { class: 'seg' }, seg('grid', 'grid', T('グリッド表示')), seg('list', 'list', T('リスト表示'))));
   const all = items(), sum = expand(list).reduce((a, f) => a + (f.size || 0), 0);
-  $('status').replaceChildren(el('span', {}, all.length + ' 項目'), list.length ? el('span', {}, list.length + ' 項目を選択' + (sum ? '（' + size(sum) + '）' : '')) : '', el('span', { class: 'gap' }),
-    el('span', {}, offline ? 'オフライン' : S.transfer ? '同期中' : S.devices.some(d => d.pc && !d.self) ? '同期済み' : ''));
+  $('status').replaceChildren(el('span', {}, T('{0} 項目', all.length)), list.length ? el('span', {}, sum ? T('{0} 項目を選択（{1}）', list.length, size(sum)) : T('{0} 項目を選択', list.length)) : '', el('span', { class: 'gap' }),
+    el('span', {}, offline ? T('オフライン') : S.transfer ? T('同期中') : S.devices.some(d => d.pc && !d.self) ? T('同期済み') : ''));
 }
 
 function renderNotice() {
   const out = [];
   if (offline) {
-    out.push(el('div', { class: 'note warn' }, el('div', { class: 'grow' }, 'PC に接続できません', el('small', {}, 'PC が起動していて、同じ Wi-Fi に接続されているか確認してください。接続が戻ると自動で更新されます。'))));
+    out.push(el('div', { class: 'note warn' }, el('div', { class: 'grow' }, T('PC に接続できません'), el('small', {}, T('PC が起動していて、同じ Wi-Fi に接続されているか確認してください。接続が戻ると自動で更新されます。')))));
   } else if (S.problem === 'missing') {
-    out.push(el('div', { class: 'note warn' }, el('div', { class: 'grow' }, '共有フォルダが見つかりません', el('small', {}, S.local ? S.workspace + ' を元の場所に戻すと再開します。ほかの PC のファイルは削除されません。' : 'PC の画面で確認してください。')),
-      S.local ? el('button', { class: 'btn', onclick: () => attempt(() => api('/api/rebuild-folder', {}), 'フォルダを再作成しました') }, 'フォルダを再作成') : null,
-      S.local ? el('button', { class: 'btn', onclick: settings }, '保存先を変更') : null));
+    out.push(el('div', { class: 'note warn' }, el('div', { class: 'grow' }, T('共有フォルダが見つかりません'), el('small', {}, S.local ? T('{0} を元の場所に戻すと再開します。ほかの PC のファイルは削除されません。', S.workspace) : T('PC の画面で確認してください。'))),
+      S.local ? el('button', { class: 'btn', onclick: () => attempt(() => api('/api/rebuild-folder', {}), T('フォルダを再作成しました')) }, T('フォルダを再作成')) : null,
+      S.local ? el('button', { class: 'btn', onclick: settings }, T('保存先を変更')) : null));
   } else if (S.lanError) {
-    out.push(el('div', { class: 'note warn' }, S.lanError));
+    out.push(el('div', { class: 'note warn' }, said(S.lanError)));
   }
   if (S.transfer) {
     const t = S.transfer, pc = t.total ? Math.min(100, t.done / t.total * 100) : 0;
-    out.push(el('div', { class: 'note' }, el('div', { class: 'grow' }, t.from + ' から同期中', el('small', {}, base(t.path) + (t.left > 1 ? ' ほか ' + (t.left - 1) + ' 件' : ''))),
+    out.push(el('div', { class: 'note' }, el('div', { class: 'grow' }, T('{0} から同期中', t.from), el('small', {}, t.left > 1 ? T('{0} ほか {1} 件', base(t.path), t.left - 1) : base(t.path))),
       el('div', { class: 'bar', style: 'width:130px' }, el('i', { style: 'width:' + pc + '%' }))));
+  }
+  if (S.full) out.push(el('div', { class: 'note warn' }, el('div', { class: 'grow' }, T('{0} の空き容量が足りないため、{1} 件を保存できていません', S.host.name, S.full), el('small', {}, T('空きを作ると、自動で再開します。')))));
+  const odd = S.files.filter(f => f.fix);
+  if (odd.length) {
+    out.push(el('div', { class: 'note warn' }, el('div', { class: 'grow' }, T('{0} 件は、Windows で使えない文字が名前にあるため、Windows の PC に届いていません', odd.length), el('small', {}, odd.length > 1 ? T('{0} ほか', base(odd[0].path)) : base(odd[0].path))),
+      el('button', { class: 'btn', onclick: () => attempt(async () => { await move(odd.map(f => ({ From: f.path, To: join(dirOf(f.path), f.fix), On: 'both' })).sort((a, b) => b.From.length - a.From.length)); await load(); }, T('名前を直しました')) }, T('名前を直す'))));
   }
   $('notice').replaceChildren(...out);
 }
@@ -286,7 +294,7 @@ const fileURL = (f, dl) => '/api/file?path=' + encodeURIComponent(f.path) + '&v=
 
 function picture(f, s) {
   const e = ext(f.path);
-  const back = f.dir ? svg(fileIcon('folder', s)) : el('div', { class: 'file' }, svg(fileIcon(isImg(f.path) ? 'image' : isVid(f.path) ? 'video' : AUD.includes(e) ? 'audio' : 'doc', s)), s > 30 ? el('span', { class: 'ext' }, e.slice(1).toUpperCase() || 'ファイル') : null);
+  const back = f.dir ? svg(fileIcon('folder', s)) : el('div', { class: 'file' }, svg(fileIcon(isImg(f.path) ? 'image' : isVid(f.path) ? 'video' : AUD.includes(e) ? 'audio' : 'doc', s)), s > 30 ? el('span', { class: 'ext' }, e.slice(1).toUpperCase() || T('ファイル')) : null);
   const kids = [back];
   if (!f.dir && (isMedia(f.path) || e === '.pdf')) {
     const img = el('img', { loading: 'lazy', alt: '', draggable: false, src: thumbURL(f) });
@@ -329,11 +337,11 @@ function renderList() {
   } else {
     if (!box?.classList.contains('list')) {
       const th = (t, c = '', k) => el('th', { class: c }, k ? el('button', { title: SORTS()[k], onclick: () => { ui.sort = localStorage.sort = k; render(); } }, t) : t);
-      box = el('table', { class: 'list' }, el('thead', {}, el('tr', {}, th(''), th('名前', '', 'name'), th('追加元', '', 'from'), th('日時', 'c-date', 'new'), th('サイズ', 'c-size', 'size'), th('保存済みの PC', 'c-pcs'))), el('tbody'));
+      box = el('table', { class: 'list' }, el('thead', {}, el('tr', {}, th(''), th(T('名前'), '', 'name'), th(T('追加元'), '', 'from'), th(T('日時'), 'c-date', 'new'), th(T('サイズ'), 'c-size', 'size'), th(T('保存済みの PC'), 'c-pcs'))), el('tbody'));
     }
     sync(box.tBodies[0], els);
   }
-  const more = all.length > list.length ? el('button', { class: 'btn more', onclick: () => { ui.shown += PAGE; renderList(); } }, 'さらに表示（残り ' + (all.length - list.length) + ' 件）') : null;
+  const more = all.length > list.length ? el('button', { class: 'btn more', onclick: () => { ui.shown += PAGE; renderList(); } }, T('さらに表示（残り {0} 件）', all.length - list.length)) : null;
   const want = [box, more].filter(Boolean);
   if ($('content').children.length !== want.length || $('content').firstElementChild !== box || more) $('content').replaceChildren(...want);
 }
@@ -346,7 +354,7 @@ function renderTimes() {
 }
 
 const time = ms => { const t = el('time', { title: when(ms, true) }, when(ms)); t.dataset.t = ms; return t; };
-const check = f => el('button', { class: 'chk', ariaLabel: base(f.path) + ' を選択', onclick: e => { e.stopPropagation(); pick(f, e.shiftKey); } }, svg(icon('check', 14)));
+const check = f => el('button', { class: 'chk', ariaLabel: T('{0} を選択', base(f.path)), onclick: e => { e.stopPropagation(); pick(f, e.shiftKey); } }, svg(icon('check', 14)));
 
 function hook(e, f) {
   let hold;
@@ -374,10 +382,10 @@ function only(f) { ui.sel.clear(); ui.sel.add(f.path); lastPick = f.path; render
 
 function card(f, n) {
   const t = f.deletedAt || f.addedAt, o = f.deletedBy || f.origin;
-  return hook(el('div', { class: 'card' + (f.dir ? ' dir' : '') + (f.ready || f.dir ? '' : ' wait'), title: f.path + (f.ready || f.dir ? '' : '\nこのファイルがある PC はオフラインです') },
+  return hook(el('div', { class: 'card' + (f.dir ? ' dir' : '') + (f.ready || f.dir ? '' : ' wait'), title: f.path + (f.ready || f.dir ? '' : '\n' + T('このファイルがある PC はオフラインです')) },
     check(f), el('div', { class: 'thumb' }, picture(f, f.dir ? 62 : 46)),
     el('div', { class: 'meta' }, el('div', { class: 'name' }, base(f.path)),
-      el('div', { class: 'from' }, devIcon(o, 17), el('span', {}, f.dir ? n + ' 件' : f.deletedAt ? o.name + ' が削除' : o.name), time(t)))), f);
+      el('div', { class: 'from' }, devIcon(o, 17), el('span', {}, f.dir ? T('{0} 件', n) : f.deletedAt ? T('{0} が削除', o.name) : o.name), time(t)))), f);
 }
 function row(f, n) {
   const o = f.origin;
@@ -386,18 +394,18 @@ function row(f, n) {
     el('td', { style: 'width:44px' }, check(f)),
     el('td', {}, el('div', { class: 'nmcell' }, el('div', { class: 'mini' }, picture(f, 24)), el('div', { class: 'name' }, base(f.path)))),
     el('td', { class: 'nw' }, who(o, 19)),
-    el('td', { class: 'nw c-date' }, f.deletedBy ? el('span', {}, f.deletedBy.name + ' が削除 ') : null, time(f.deletedAt || f.addedAt)),
-    el('td', { class: 'num c-size' }, f.dir ? n + ' 件' : size(f.size)),
+    el('td', { class: 'nw c-date' }, f.deletedBy ? el('span', {}, T('{0} が削除', f.deletedBy.name) + ' ') : null, time(f.deletedAt || f.addedAt)),
+    el('td', { class: 'num c-size' }, f.dir ? T('{0} 件', n) : size(f.size)),
     el('td', { class: 'c-pcs' }, el('div', { class: 'pcs' }, pcs.map(d => el('span', { title: d.name }, devIcon(d, 19)))))), f);
 }
 
 function emptyView() {
   const box = (ic, t, s, ...k) => el('div', { class: 'empty' }, svg(fileIcon(ic, 76)), el('b', {}, t), el('span', {}, s), ...k);
-  if (ui.q) return box('doc', '一致するファイルがありません', '「' + ui.q + '」を含む名前は見つかりませんでした。');
-  if (ui.trash) return box('doc', 'ゴミ箱は空です', '削除したファイルは、7 日間ここに保管されます。');
-  if (ui.dev) return box('folder', 'ファイルはまだありません', 'このデバイスから追加したファイルがここに表示されます。');
-  return box('folder', ui.dir ? 'このフォルダは空です' : 'ファイルはまだありません', phone ? '「アップロード」から、写真やファイルを追加できます。' : 'ここにファイルをドラッグすると、すべてのデバイスで共有されます。',
-    S.local && S.devices.length === 1 && !ui.dir ? el('button', { class: 'btn go', onclick: addDevice }, 'デバイスを追加') : null);
+  if (ui.q) return box('doc', T('一致するファイルがありません'), T('「{0}」を含む名前は見つかりませんでした。', ui.q));
+  if (ui.trash) return box('doc', T('ゴミ箱は空です'), T('削除したファイルは、7 日間ここに保管されます。'));
+  if (ui.dev) return box('folder', T('ファイルはまだありません'), T('このデバイスから追加したファイルがここに表示されます。'));
+  return box('folder', ui.dir ? T('このフォルダは空です') : T('ファイルはまだありません'), phone ? T('「アップロード」から、写真やファイルを追加できます。') : T('ここにファイルをドラッグすると、すべてのデバイスで共有されます。'),
+    S.local && S.devices.length === 1 && !ui.dir ? el('button', { class: 'btn go', onclick: addDevice }, T('デバイスを追加')) : null);
 }
 
 // ---- 選択 ----
@@ -424,17 +432,17 @@ function renderSel() {
   const b = (ic, label, f, cls) => el('button', { class: cls || '', onclick: f, disabled: !ui.sel.size }, svg(icon(ic)), label);
   const clear = () => { ui.sel.clear(); ui.selecting = false; render(); };
   const all = () => { items().forEach(f => ui.sel.add(f.path)); render(); };
-  const allBtn = el('button', { onclick: all }, svg(icon('check')), phone ? '全選択' : 'すべて選択');
+  const allBtn = el('button', { onclick: all }, svg(icon('check')), phone ? T('全選択') : T('すべて選択'));
   const list = picked();
-  const kids = [el('b', {}, ui.sel.size + ' 件')];
-  if (ui.trash) kids.push(allBtn, b('undo', '復元', () => restore(list), 'main'));
+  const kids = [el('b', {}, T('{0} 件', ui.sel.size))];
+  if (ui.trash) kids.push(allBtn, b('undo', T('復元'), () => restore(list), 'main'));
   else {
     kids.push(allBtn);
-    if (phone && list.length === 1 && list[0].dir) kids.push(b('pen', '名前を変更', () => renameDialog(list[0]), 'main'));
-    else if (phone) kids.push(b('photo', '写真に保存', () => savePhotos(expand(list)), 'main'));
-    kids.push(b('down', phone ? 'ファイルに保存' : 'ダウンロード', () => download(list), phone ? '' : 'main'), b('trash', '削除', () => remove(list)));
+    if (phone && list.length === 1 && list[0].dir) kids.push(b('pen', T('名前を変更'), () => renameDialog(list[0]), 'main'));
+    else if (phone) kids.push(b('photo', T('写真に保存'), () => savePhotos(expand(list)), 'main'));
+    kids.push(b('down', phone ? T('ファイルに保存') : T('ダウンロード'), () => download(list), phone ? '' : 'main'), b('trash', T('削除'), () => remove(list)));
   }
-  kids.push(el('button', { onclick: clear, ariaLabel: '選択を解除' }, svg(icon('x')), phone ? '解除' : ''));
+  kids.push(el('button', { onclick: clear, ariaLabel: T('選択を解除') }, svg(icon('x')), phone ? T('解除') : ''));
   $('selbar').replaceChildren(...kids);
 }
 
@@ -453,27 +461,27 @@ async function download(list) {
     if (!r) return;
     saveURL(r.url);
   }
-  toast(phone ? '「ファイル」アプリの「ダウンロード」に保存されます' : 'ダウンロードを開始しました');
+  toast(phone ? T('「ファイル」アプリの「ダウンロード」に保存されます') : T('ダウンロードを開始しました'));
 }
 
 function remove(list) {
   const n = expand(list).length || list.length;
-  const what = list.length === 1 ? '「' + base(list[0].path) + '」' : list.length + ' 件';
-  ask('削除', what + 'を、すべてのデバイスから削除します。' + (list.some(f => f.dir) ? 'フォルダ内のファイルを含め、' + n + ' 件が対象です。' : '') + '7 日以内であれば、ゴミ箱から復元できます。', '削除', async () => {
+  ask(T('削除'), list.some(f => f.dir) ? T('{0}を、すべてのデバイスから削除します。フォルダ内のファイルを含め、{1} 件が対象です。7 日以内であれば、ゴミ箱から復元できます。', what(list.map(f => f.path)), n) : T('{0}を、すべてのデバイスから削除します。7 日以内であれば、ゴミ箱から復元できます。', what(list.map(f => f.path))), T('削除'), async () => {
     const files = expand(list).map(f => f.path);
     await api('/api/delete', { Paths: list.map(f => f.path) });
     ui.sel.clear(); ui.selecting = false;
     closeViewer();
-    toast('削除しました', files.length ? '元に戻す' : '', () => attempt(() => api('/api/restore', { Paths: files }), '復元しました'));
+    toast(T('削除しました'), files.length ? T('元に戻す') : '', () => attempt(() => api('/api/restore', { Paths: files }), T('復元しました')));
   }, true);
 }
 function emptyTrash() {
-  ask('ゴミ箱を空にする', S.trash.length + ' 件を、すべての PC から完全に削除します。この操作は取り消せません。', '完全に削除', async () => { await api('/api/purge', {}); toast('ゴミ箱を空にしました'); }, true);
+  ask(T('ゴミ箱を空にする'), T('{0} 件を、すべての PC から完全に削除します。この操作は取り消せません。', S.trash.length), T('完全に削除'), async () => { await api('/api/purge', {}); toast(T('ゴミ箱を空にしました')); }, true);
 }
 
 // ---- 新規作成、名前の変更、移動 ----
 
 const canMake = () => !ui.trash && !ui.dev && ui.kind === 'all' && !ui.q.trim();
+const what = paths => paths.length === 1 ? T('「{0}」', base(paths[0])) : T('{0} 件', paths.length);
 const join = (dir, name) => (dir ? dir + '/' : '') + name;
 function freeName(dir, stem, suffix = '') {
   const used = new Set(S.files.filter(f => dirOf(f.path) === dir).map(f => base(f.path).normalize('NFC').toLowerCase()));
@@ -485,7 +493,7 @@ function freeName(dir, stem, suffix = '') {
 // 先に仮の名前で作り、そのまま名前を入力してもらう。
 async function make(kind) {
   if (!canMake()) go({});
-  const dir = ui.dir, p = join(dir, kind === 'dir' ? freeName(dir, '名称未設定フォルダ') : freeName(dir, '名称未設定', kind));
+  const dir = ui.dir, p = join(dir, kind === 'dir' ? freeName(dir, T('名称未設定フォルダ')) : freeName(dir, T('名称未設定'), kind));
   const r = await attempt(() => api(kind === 'dir' ? '/api/mkdir' : '/api/newfile', { Path: p }));
   if (!r) return;
   await reveal([p]);
@@ -495,7 +503,7 @@ async function make(kind) {
 }
 // 書いてすぐ送れるように、名前を聞かずに開く。
 async function memo() {
-  const dir = canMake() ? ui.dir : '', p = join(dir, freeName(dir, 'メモ', '.md'));
+  const dir = canMake() ? ui.dir : '', p = join(dir, freeName(dir, T('メモ'), '.md'));
   if (!await attempt(() => api('/api/newfile', { Path: p }))) return;
   await load();
   docs.open(p, true);
@@ -509,11 +517,11 @@ async function reveal(paths) {
   elementOf(paths[0])?.scrollIntoView({ block: 'nearest' });
 }
 const elementOf = p => { const f = (ui.trash ? S.trash : S.files).find(x => x.path === p); return f && cache.get((ui.trash ? 't' : '') + (ui.view === 'list' && !phone ? 'list' : 'grid') + p)?.e; };
-const move = async items => { const r = await api('/api/move', { Items: items }); docs.moved(items); return r; };
+const move = async items => { const r = await api('/api/move', { Items: items }); docs.moved(r.done); return r; };
 
 function renameDialog(f) {
   const inp = el('input', { class: 'text', value: base(f.path), maxLength: 120 });
-  form('名前を変更', [inp], '変更', async () => { const to = join(dirOf(f.path), inp.value.trim()); await move([{ From: f.path, To: to }]); await reveal([to]); });
+  form(T('名前を変更'), [inp], T('変更'), async () => { const to = join(dirOf(f.path), inp.value.trim()); await move([{ From: f.path, To: to }]); await reveal([to]); });
   inp.focus();
   selectStem(inp, f);
 }
@@ -522,7 +530,7 @@ function selectStem(inp, f) { const i = inp.value.lastIndexOf('.'); inp.setSelec
 function rename(f, then) {
   const box = elementOf(f.path)?.querySelector('.name');
   if (!box || ui.editing || ui.trash) return;
-  const old = base(f.path), inp = el('input', { class: 'rename', value: old, maxLength: 120, spellcheck: false, ariaLabel: '名前' });
+  const old = base(f.path), inp = el('input', { class: 'rename', value: old, maxLength: 120, spellcheck: false, ariaLabel: T('名前') });
   ui.editing = f.path;
   box.replaceChildren(inp);
   box.classList.add('edit');
@@ -558,14 +566,15 @@ async function dragOut(paths) {
   const r = await attempt(() => api('/api/paths', { Paths: paths }));
   if (r) native.postMessage(r); else drag = null;
 }
-addEventListener('dragdone', () => { drag = null; depth = 0; $('drop').hidden = true; });
+addEventListener('dragdone', () => { drag = null; dropEnd(); });
 function dragging(e, f) {
   const grip = e.tagName === 'TR' ? e.querySelector('.nmcell') : e;
   grip.draggable = true;
   grip.addEventListener('dragstart', ev => {
     if (ui.editing) { ev.preventDefault(); return; }
     if (!ui.sel.has(f.path)) only(f);
-    drag = [...ui.sel];
+    // 選んだフォルダの中のものも一緒に選ばれていたら、フォルダだけを運ぶ。
+    drag = [...ui.sel].filter(p => ![...ui.sel].some(q => p.startsWith(q + '/')));
     if (native) { ev.preventDefault(); dragOut(drag); return; }
     // Windows のブラウザーは、この形で渡すとデスクトップやエクスプローラーに保存する。渡せるのは 1 件なので、複数なら zip にまとめる。
     ev.dataTransfer.effectAllowed = 'copyMove';
@@ -573,7 +582,7 @@ function dragging(e, f) {
     ev.dataTransfer.setData('DownloadURL', ['application/octet-stream', one ? base(f.path) : (drag.length === 1 ? base(f.path) : 'LocalDesk') + '.zip', location.origin + (one ? fileURL(f, true) : '/api/zip?' + new URLSearchParams(drag.map(p => ['p', p])))].join(':'));
     ev.dataTransfer.setData('application/x-localdesk', '1');
     if (drag.length > 1) {
-      const g = el('div', { class: 'ghost' }, drag.length + ' 件');
+      const g = el('div', { class: 'ghost' }, T('{0} 件', drag.length));
       document.body.append(g);
       ev.dataTransfer.setDragImage(g, 12, 12);
       setTimeout(() => g.remove());
@@ -583,6 +592,7 @@ function dragging(e, f) {
   if (f.dir) dropInto(e, f.path);
 }
 function dropInto(e, dir) {
+  e.dropDir = dir;
   const ok = () => drag && !drag.some(p => p === dir || dir.startsWith(p + '/')) && drag.some(p => dirOf(p) !== dir);
   e.addEventListener('dragover', ev => { if (ok()) { ev.preventDefault(); ev.dataTransfer.dropEffect = 'move'; e.classList.add('into'); } });
   e.addEventListener('dragleave', ev => { if (!e.contains(ev.relatedTarget)) e.classList.remove('into'); });
@@ -597,13 +607,30 @@ function dropInto(e, dir) {
 }
 async function moveAll(items) {
   ui.sel.clear();
-  const r = await attempt(() => move(items));
+  const todo = await attempt(() => settleMove(items));
+  if (!todo?.length) { load(); return; }
+  const r = await attempt(() => move(todo));
   await load();
-  if (r) toast(items.length + ' 件を移動しました', '元に戻す', () => attempt(() => move(items.map(i => ({ From: i.To, To: i.From })).reverse()), '元に戻しました'));
+  if (!r) return;
+  const failed = r.failed.length ? T('{0} 件を移動できませんでした。{1}', r.failed.length, said(r.error)) : '';
+  // 置き換えたときは、元の位置に戻しても前の状態にならないので、取り消しを出さない。
+  const undo = todo.some(i => i.On === 'replace') ? '' : '元に戻す';
+  toast([T('{0} 件を移動しました', r.done.length), failed].filter(Boolean).join(stop()), undo && T(undo), () => attempt(() => move(r.done.map(i => ({ From: i.To, To: i.From })).reverse()), T('元に戻しました')));
+}
+const stop = () => lang === 'en' ? '. ' : '。';
+// 移動先に同じ名前があるものは、扱いを選んでもらう。
+async function settleMove(items) {
+  const dir = dirOf(items[0].To), { items: hit } = await api('/api/clash', { Dir: dir, Names: items.map(i => base(i.To)) });
+  const of = p => S.files.find(f => f.path === p) || {}, asked = items.filter((_, n) => hit[n]);
+  const how = await chooseAll(asked.map(i => ({ name: base(i.To), dir, old: hit[items.indexOf(i)], neu: of(i.From), move: true })));
+  if (!how) return [];
+  asked.forEach((i, n) => { i.On = how[n]; });
+  // 集めた中に同じ名前があっても、両方残す。
+  return items.filter(i => i.On !== 'skip').map(i => ({ On: 'both', ...i }));
 }
 async function gather(list) {
-  const p = join(ui.dir, freeName(ui.dir, '名称未設定フォルダ'));
-  if (!await attempt(async () => { await api('/api/mkdir', { Path: p }); return move(list.map(f => ({ From: f.path, To: join(p, base(f.path)) }))); })) { load(); return; }
+  const p = join(ui.dir, freeName(ui.dir, T('名称未設定フォルダ')));
+  if (!await attempt(async () => { await api('/api/mkdir', { Path: p }); return move(list.map(f => ({ From: f.path, To: join(p, base(f.path)), On: 'both' }))); })) { load(); return; }
   await reveal([p]);
   const f = S.files.find(x => x.path === p);
   if (f) rename(f);
@@ -612,19 +639,25 @@ async function gather(list) {
 // ---- コピーと貼り付け ----
 
 async function copyFiles(list) {
-  if (await attempt(() => api('/api/copy', { Paths: list.map(f => f.path) }))) toast((list.length === 1 ? '「' + base(list[0].path) + '」' : list.length + ' 件') + 'をコピーしました');
+  if (await attempt(() => api('/api/copy', { Paths: list.map(f => f.path) }))) toast(T('{0}をコピーしました', what(list.map(f => f.path))));
 }
 let pasting = false;
 async function pasteFiles() {
   if (pasting) return;
   pasting = true;
-  const wait = setTimeout(() => toast('貼り付けています'), 600);
-  const r = await attempt(() => api('/api/paste', { Dir: canMake() ? ui.dir : '' }));
+  const wait = setTimeout(() => toast(T('貼り付けています')), 600);
+  const dir = canMake() ? ui.dir : '';
+  let r = await attempt(() => api('/api/paste', { Dir: dir }));
   clearTimeout(wait);
+  if (r?.clash) {
+    const names = Object.keys(r.clash);
+    const how = await chooseAll(names.map(n => ({ name: n, dir, old: r.clash[n].old, neu: r.clash[n].new })));
+    r = how && await attempt(() => api('/api/paste', { Dir: dir, On: Object.fromEntries(names.map((n, i) => [n, how[i]])) }));
+  }
   pasting = false;
-  if (!r) { load(); return; }
+  if (!r?.paths?.length) { load(); return; }
   await reveal(r.paths);
-  toast((r.paths.length === 1 ? '「' + base(r.paths[0]) + '」' : r.paths.length + ' 件') + 'を貼り付けました');
+  toast(T('{0}を貼り付けました', what(r.paths)));
 }
 
 // ---- 右クリックのメニュー ----
@@ -644,49 +677,49 @@ addEventListener('blur', closeMenu);
 addEventListener('resize', closeMenu);
 $('content').addEventListener('scroll', closeMenu);
 
-const SORTS = () => ({ new: ui.trash ? '削除日が新しい順' : '追加日が新しい順', name: '名前順', from: '追加元ごと', size: 'サイズが大きい順' });
+const SORTS = () => ({ new: ui.trash ? T('削除日が新しい順') : T('追加日が新しい順'), name: T('名前順'), from: T('追加元ごと'), size: T('サイズが大きい順') });
 const sortItems = () => Object.entries(SORTS()).map(([k, v]) => ({ label: v, on: ui.sort === k, act: () => { ui.sort = localStorage.sort = k; render(); } }));
 const OPENABLE = ['.txt', '.md', '.csv', '.log', '.json', '.pdf', ...IMG, ...VID, ...AUD, '.docx', '.xlsx', '.pptx', '.pages', '.numbers', '.key'];
 const canOpen = f => S.local && !f.dir && f.on.includes(S.host.id) && OPENABLE.includes(ext(f.path));
 const openApp = f => attempt(() => api('/api/open', { Path: f.path }));
 
 const makeItems = () => [
-  { icon: 'newfolder', label: '新しいフォルダ', key: phone ? '' : mac ? '⇧⌘N' : 'Ctrl+Shift+N', act: () => make('dir') },
-  { icon: 'doc', label: '新しいテキストファイル（.txt）', act: () => make('.txt') },
-  { icon: 'doc', label: '新しい Markdown ファイル（.md）', act: () => make('.md') },
+  { icon: 'newfolder', label: T('新しいフォルダ'), key: phone ? '' : mac ? '⇧⌘N' : 'Ctrl+Shift+N', act: () => make('dir') },
+  { icon: 'doc', label: T('新しいテキストファイル（.txt）'), act: () => make('.txt') },
+  { icon: 'doc', label: T('新しい Markdown ファイル（.md）'), act: () => make('.md') },
 ];
 function blankMenu(ev) {
   const local = S.local && !ui.trash;
   menuAt(ev.clientX, ev.clientY, [
     ...(canMake() ? [...makeItems(), '-'] : []),
-    S.local && canMake() ? { icon: 'paste', label: 'ペースト', key: mac ? '⌘V' : 'Ctrl+V', act: pasteFiles } : null,
-    ui.trash ? null : { icon: 'up', label: 'アップロード', act: () => $('pick').click() },
-    local ? { icon: 'folder', label: 'フォルダを開く', act: () => attempt(() => api('/api/reveal', { Path: ui.dir })) } : null,
-    ui.trash ? { icon: 'trash', label: 'ゴミ箱を空にする', bad: true, off: !S.trash.length, act: emptyTrash } : null,
+    S.local && canMake() ? { icon: 'paste', label: T('ペースト'), key: mac ? '⌘V' : 'Ctrl+V', act: pasteFiles } : null,
+    ui.trash ? null : { icon: 'up', label: T('アップロード'), act: () => $('pick').click() },
+    local ? { icon: 'folder', label: T('フォルダを開く'), act: () => attempt(() => api('/api/reveal', { Path: ui.dir })) } : null,
+    ui.trash ? { icon: 'trash', label: T('ゴミ箱を空にする'), bad: true, off: !S.trash.length, act: emptyTrash } : null,
     '-', ...sortItems(),
   ]);
 }
 function itemMenu(f, ev) {
   const list = picked(), one = list.length === 1;
   if (ui.trash) {
-    menuAt(ev.clientX, ev.clientY, [{ icon: 'undo', label: '復元', act: () => restore(list) }]);
+    menuAt(ev.clientX, ev.clientY, [{ icon: 'undo', label: T('復元'), act: () => restore(list) }]);
     return;
   }
   menuAt(ev.clientX, ev.clientY, [
-    one && (f.dir || isText(f)) ? { icon: f.dir ? 'folder' : 'doc', label: f.dir ? '開く' : 'タブで開く', act: () => openItem(f) } : null,
-    one && !f.dir ? { icon: 'eye', label: 'プレビュー', key: 'Space', act: () => openViewer(f.path) } : null,
-    one && canOpen(f) ? { icon: 'open', label: 'アプリで開く', act: () => openApp(f) } : null,
-    one && S.local && (f.dir || f.on.includes(S.host.id)) ? { icon: 'folder', label: mac ? 'Finder で表示' : 'エクスプローラーで表示', act: () => attempt(() => api('/api/reveal', { Path: f.path })) } : null,
+    one && (f.dir || isText(f)) ? { icon: f.dir ? 'folder' : 'doc', label: f.dir ? T('開く') : T('タブで開く'), act: () => openItem(f) } : null,
+    one && !f.dir ? { icon: 'eye', label: T('プレビュー'), key: 'Space', act: () => openViewer(f.path) } : null,
+    one && canOpen(f) ? { icon: 'open', label: T('アプリで開く'), act: () => openApp(f) } : null,
+    one && S.local && (f.dir || f.on.includes(S.host.id)) ? { icon: 'folder', label: mac ? T('Finder で表示') : T('エクスプローラーで表示'), act: () => attempt(() => api('/api/reveal', { Path: f.path })) } : null,
     one ? '-' : null,
-    one ? { icon: 'pen', label: '名前を変更', key: mac ? 'return' : 'F2', act: () => rename(f) } : null,
-    canMake() ? { icon: 'newfolder', label: '選択項目から新しいフォルダ', act: () => gather(list) } : null,
-    S.local ? { icon: 'copy', label: 'コピー', key: mac ? '⌘C' : 'Ctrl+C', act: () => copyFiles(list) } : null,
-    { icon: 'down', label: 'ダウンロード', act: () => download(list) },
+    one ? { icon: 'pen', label: T('名前を変更'), key: mac ? 'return' : 'F2', act: () => rename(f) } : null,
+    canMake() ? { icon: 'newfolder', label: T('選択項目から新しいフォルダ'), act: () => gather(list) } : null,
+    S.local ? { icon: 'copy', label: T('コピー'), key: mac ? '⌘C' : 'Ctrl+C', act: () => copyFiles(list) } : null,
+    { icon: 'down', label: T('ダウンロード'), act: () => download(list) },
     '-',
-    { icon: 'trash', label: '削除', key: mac ? '⌘⌫' : 'Delete', bad: true, act: () => remove(list) },
+    { icon: 'trash', label: T('削除'), key: mac ? '⌘⌫' : 'Delete', bad: true, act: () => remove(list) },
   ]);
 }
-const restore = list => attempt(async () => { await api('/api/restore', { Paths: list.map(f => f.path) }); ui.sel.clear(); ui.selecting = false; render(); }, '復元しました');
+const restore = list => attempt(async () => { await api('/api/restore', { Paths: list.map(f => f.path) }); ui.sel.clear(); ui.selecting = false; render(); }, T('復元しました'));
 
 $('content').addEventListener('contextmenu', ev => {
   if (phone || !S || S.setup) return;
@@ -781,10 +814,10 @@ function arrows(key, extend) {
 // ボタンを押した直後しか開けない決まりなので、先に全部を読み込み、もう一度押してもらう。
 async function savePhotos(list) {
   const media = list.filter(f => isMedia(f.path)), skip = list.length - media.length;
-  if (!media.length) { toast('写真または動画を選択してください'); return; }
+  if (!media.length) { toast(T('写真または動画を選択してください')); return; }
   const probe = new File([new Uint8Array(1)], 'a.jpg', { type: 'image/jpeg' });
   if (!navigator.canShare?.({ files: [probe] })) {
-    dialog('まとめて保存できません', [el('p', {}, '証明書の設定が完了していないため、このブラウザーではまとめて保存できません。PC の「デバイスを追加」から手順を確認してください。'), el('p', { class: 'sub' }, '1 枚ずつ保存する場合は、写真を開いて長押しし、「写真に保存」を選択します。')]);
+    dialog(T('まとめて保存できません'), [el('p', {}, T('証明書の設定が完了していないため、このブラウザーではまとめて保存できません。PC の「デバイスを追加」から手順を確認してください。')), el('p', { class: 'sub' }, T('1 枚ずつ保存する場合は、写真を開いて長押しし、「写真に保存」を選択します。'))]);
     return;
   }
   const groups = [[]];
@@ -797,35 +830,35 @@ async function savePhotos(list) {
   }
   let stop = false;
   const ctl = new AbortController();
-  const bar = el('i'), msg = el('p'), btn = el('button', { class: 'btn go', disabled: true }, '準備中');
-  const body = [msg, el('div', { class: 'bar' }, bar), el('div', { class: 'box' }, '次に表示されるメニューで、「画像を保存」または「○項目を保存」を選択してください。'), skip ? el('p', { class: 'sub' }, '写真と動画以外の ' + skip + ' 件は対象外です。') : null, el('div', { class: 'foot' }, btn)];
-  dialog('写真に保存', body, () => { stop = true; ctl.abort(); });
+  const bar = el('i'), msg = el('p'), btn = el('button', { class: 'btn go', disabled: true }, T('準備中'));
+  const body = [msg, el('div', { class: 'bar' }, bar), el('div', { class: 'box' }, T('次に表示されるメニューで、「画像を保存」または「○項目を保存」を選択してください。')), skip ? el('p', { class: 'sub' }, T('写真と動画以外の {0} 件は対象外です。', skip)) : null, el('div', { class: 'foot' }, btn)];
+  dialog(T('写真に保存'), body, () => { stop = true; ctl.abort(); });
   let saved = 0;
   for (const [i, g] of groups.entries()) {
     const files = [], total = g.reduce((s, f) => s + f.size, 0) || 1;
     let got = 0;
     btn.disabled = true;
-    btn.textContent = '準備中';
+    btn.textContent = T('準備中');
     try {
       for (const f of g) {
-        msg.textContent = '準備しています（' + (saved + files.length + 1) + ' / ' + media.length + '）';
+        msg.textContent = T('準備しています（{0} / {1}）', saved + files.length + 1, media.length);
         const r = await fetch(fileURL(f), { signal: ctl.signal });
-        if (!r.ok) throw new Error(base(f.path) + ' を読み込めませんでした');
+        if (!r.ok) throw new Error(T('{0} を読み込めませんでした', base(f.path)));
         const parts = [], rd = r.body.getReader();
         for (let c; !(c = await rd.read()).done;) { parts.push(c.value); got += c.value.length; bar.style.width = got / total * 100 + '%'; }
         files.push(new File(parts, base(f.path), { type: r.headers.get('Content-Type'), lastModified: f.mtime }));
       }
     } catch (e) {
-      if (!stop) { msg.textContent = e.message; msg.className = 'err'; btn.textContent = '閉じる'; btn.disabled = false; btn.onclick = () => $('dlg').close(); }
+      if (!stop) { msg.textContent = e.message; msg.className = 'err'; btn.textContent = T('閉じる'); btn.disabled = false; btn.onclick = () => $('dlg').close(); }
       return;
     }
     if (stop) return;
-    msg.textContent = groups.length > 1 ? '準備が完了しました。' + groups.length + ' 回に分けて保存します（' + (i + 1) + ' 回目）。' : '準備が完了しました。';
-    btn.textContent = files.length + ' 件を写真に保存';
+    msg.textContent = groups.length > 1 ? T('準備が完了しました。{0} 回に分けて保存します（{1} 回目）。', groups.length, i + 1) : T('準備が完了しました。');
+    btn.textContent = T('{0} 件を写真に保存', files.length);
     btn.disabled = false;
     const ok = await new Promise(res => {
       btn.onclick = async () => {
-        try { await navigator.share({ files }); res(true); } catch (e) { if (e.name !== 'AbortError') { msg.textContent = 'メニューを開けませんでした。もう一度お試しください。'; } }
+        try { await navigator.share({ files }); res(true); } catch (e) { if (e.name !== 'AbortError') { msg.textContent = T('メニューを開けませんでした。もう一度お試しください。'); } }
       };
       $('dlg').addEventListener('close', () => res(false), { once: true });
     });
@@ -835,17 +868,85 @@ async function savePhotos(list) {
   ui.sel.clear(); ui.selecting = false;
   $('dlg').close();
   render();
-  toast(saved + ' 件を共有メニューに渡しました');
+  toast(T('{0} 件を共有メニューに渡しました', saved));
 }
 
 // ---- アップロード ----
 
 const ups = [];
-let running = 0, lock = null;
-function upload(list) {
-  const dir = ui.trash || ui.dev || ui.kind !== 'all' ? '' : ui.dir;
-  for (const { file, sub } of list) ups.push({ file, dir: [dir, sub].filter(Boolean).join('/'), name: file.name, done: 0, state: 'wait' });
+let running = 0, lock = null, tally = null;
+const HIDDEN = /^(\.|~\$|Icon\r$)|^(thumbs\.db|desktop\.ini)$|\.(crdownload|part|download)$/i;
+const place0 = () => ui.trash || ui.dev || ui.kind !== 'all' ? '' : ui.dir;
+
+// upload は、list のファイルと folders のフォルダを into に送る。sub は、into から見たフォルダ。
+async function upload(list, folders = [], into = place0()) {
+  const shown = list.filter(x => !HIDDEN.test(x.file.name) && !(x.sub || '').split('/').some(s => HIDDEN.test(s)));
+  const count = tally || { ok: 0, same: 0, skip: 0, hidden: 0, stop: false };
+  count.hidden += list.length - shown.length;
+  folders = folders.filter(p => !p.split('/').some(s => HIDDEN.test(s)));
+  const plan = { files: [], folders: [], skip: 0, same: 0 };
+  if (!await attempt(() => settle(into, shown.map(x => ({ file: x.file, sub: x.sub || '' })), folders, plan, {}))) return;
+  if (plan.folders.length && !await attempt(() => api('/api/folders', { Paths: plan.folders }))) return;
+  count.skip += plan.skip;
+  count.same += plan.same;
+  tally = count;
+  for (const f of plan.files) ups.push({ ...f, name: f.file.name, done: 0, state: 'wait' });
+  if (!plan.files.length && !running) finish(plan.folders.length > 0);
   pump();
+}
+// settle は、同じ名前があるものの扱いを決めて、送るものを plan に並べる。フォルダをまとめるときは、その中も同じように調べる。
+async function settle(dir, files, folders, plan, rule) {
+  const top = p => p.split('/')[0], rest = p => p.split('/').slice(1).join('/');
+  const tops = new Map();
+  const at = (name, isDir) => { const k = (isDir ? 'd:' : 'f:') + name; if (!tops.has(k)) tops.set(k, { name, isDir, files: [], folders: [] }); return tops.get(k); };
+  for (const f of files) at(f.sub ? top(f.sub) : f.file.name, !!f.sub).files.push(f);
+  for (const p of folders) at(top(p), true).folders.push(p);
+  const list = [...tops.values()];
+  if (!list.length) return true;
+  const r = await api('/api/clash', { Dir: dir, Names: list.map(x => x.name) });
+  const total = files.reduce((n, f) => n + f.file.size, 0);
+  if (r.free >= 0 && total > r.free) throw new Error(said('PC の空き容量が足りません'));
+  const hit = [];
+  for (const [i, x] of list.entries()) {
+    x.old = r.items[i];
+    if (!x.old) continue;
+    // 中身まで同じなら、聞かずに済ませる。
+    if (!x.isDir && !x.old.dir && x.files.length === 1 && x.files[0].file.size === x.old.size && await digest(x.files[0].file) === x.old.hash) x.how = 'same';
+    else hit.push(x);
+  }
+  const how = await chooseAll(hit.map(x => ({ name: x.name, dir, old: x.old, neu: x.isDir ? { dir: true } : { size: x.files[0].file.size, mtime: x.files[0].file.lastModified } })), rule);
+  if (!how) return false;
+  hit.forEach((x, i) => { x.how = how[i]; });
+  for (const x of list) {
+    if (x.how === 'same') { plan.same++; continue; }
+    if (x.how === 'skip') { plan.skip += x.files.length || 1; continue; }
+    if (!x.isDir) { for (const f of x.files) plan.files.push({ file: f.file, dir, over: x.how === 'replace' ? x.old.hash : '' }); continue; }
+    if (x.how === 'merge') {
+      if (!await settle(x.old.path, x.files.map(f => ({ file: f.file, sub: rest(f.sub) })), x.folders.map(rest).filter(Boolean), plan, rule)) return false;
+      continue;
+    }
+    const to = join(dir, x.old ? x.old.free : x.name), sub = p => join(to, rest(p)).replace(/\/$/, '');
+    for (const p of x.folders) plan.folders.push(sub(p));
+    for (const f of x.files) plan.files.push({ file: f.file, dir: sub(f.sub), over: '' });
+  }
+  return true;
+}
+// 大きいファイルは、読み切るとメモリを使いすぎるので調べない。その場合は画面で聞く。
+async function digest(file) {
+  if (!crypto.subtle || file.size > 200e6) return '';
+  try { return [...new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()))].map(b => b.toString(16).padStart(2, '0')).join(''); } catch { return ''; }
+}
+function finish(folder) {
+  const c = tally;
+  tally = null;
+  if (!c) return;
+  const out = [];
+  if (c.ok) out.push(T('{0} 件を追加しました', c.ok)); else if (folder) out.push(T('フォルダを追加しました'));
+  if (c.same) out.push(T('同じ内容の {0} 件は追加済みです', c.same));
+  if (c.skip) out.push(T('{0} 件をスキップしました', c.skip));
+  if (c.hidden) out.push(T('隠しファイルなど {0} 件は対象外です', c.hidden));
+  if (c.stop) out.push(T('残りを中止しました'));
+  if (out.length) toast(out.join(stop()));
 }
 async function pump() {
   drawUps();
@@ -858,28 +959,39 @@ async function pump() {
     if (!u) break;
     running++;
     u.state = 'run';
-    send(u).then(() => { u.state = 'ok'; }, e => { u.state = 'bad'; u.msg = e.message; }).finally(() => { running--; pump(); });
+    tally ||= { ok: 0, same: 0, skip: 0, hidden: 0, stop: false };
+    send(u).then(same => { u.state = 'ok'; if (same) tally.same++; else tally.ok++; }, e => { if (u.state === 'run') { u.state = 'bad'; u.msg = e.message; } }).finally(() => { running--; pump(); });
   }
-  if (!running && lock) { (await lock)?.release(); lock = null; }
+  if (!running && lock) { const l = lock; lock = null; (await l)?.release(); }
   if (!running && ups.length && ups.every(u => u.state === 'ok')) {
-    const n = ups.length;
     setTimeout(() => { if (ups.every(u => u.state === 'ok')) { ups.length = 0; drawUps(); } }, 1500);
-    toast(n + ' 件を追加しました');
+    finish();
   }
+}
+// 送りかけのものは PC 側に残らない。
+function stopUploads() {
+  if (tally) tally.stop = true;
+  for (let i = ups.length - 1; i >= 0; i--) {
+    const u = ups[i];
+    if (u.state === 'ok' || u.state === 'bad') continue;
+    ups.splice(i, 1);
+    if (u.state === 'run') { u.state = 'stop'; u.x?.abort(); }
+  }
+  if (!ups.length) finish();
+  drawUps();
 }
 function send(u) {
   return new Promise((res, rej) => {
-    const x = new XMLHttpRequest();
-    x.open('PUT', '/api/upload?' + new URLSearchParams({ name: u.name, dir: u.dir, mtime: u.file.lastModified || 0 }));
+    const x = u.x = new XMLHttpRequest();
+    x.open('PUT', '/api/upload?' + new URLSearchParams({ name: u.name, dir: u.dir, over: u.over, mtime: u.file.lastModified || 0 }));
     x.setRequestHeader('X-LocalDesk', '1');
     x.upload.onprogress = e => { u.done = e.loaded; drawUps(); };
     x.onload = () => {
-      if (x.status === 200) return res();
-      let m = '処理を完了できませんでした';
-      try { m = JSON.parse(x.responseText).error; } catch { /* 既定の文を使う */ }
-      rej(new Error(m));
+      let j = {};
+      try { j = JSON.parse(x.responseText); } catch { /* 既定の文を使う */ }
+      if (x.status === 200) res(j.same); else rej(new Error(said(j.error || T('処理を完了できませんでした'))));
     };
-    x.onerror = () => rej(new Error('接続が切れました'));
+    x.onerror = x.onabort = () => rej(new Error(said('接続が切れました')));
     x.send(u.file);
   });
 }
@@ -894,9 +1006,9 @@ function drawUps() {
     if (!ups.length) return;
     const left = ups.filter(u => u.state === 'wait' || u.state === 'run').length, bad = ups.filter(u => u.state === 'bad').length;
     const show = [...ups.filter(u => u.state === 'bad'), ...ups.filter(u => u.state === 'run'), ...ups.filter(u => u.state === 'wait')].slice(0, 8);
-    box.replaceChildren(el('div', { class: 'hd' }, left ? 'アップロード中（残り ' + left + ' 件）' : bad ? bad + ' 件をアップロードできませんでした' : 'アップロードが完了しました',
-      left ? null : el('button', { class: 'icon', ariaLabel: '閉じる', onclick: () => { ups.length = 0; drawUps(); } }, svg(icon('x')))),
-    el('ul', {}, show.map(u => el('li', {}, el('div', { class: 'row' }, el('span', {}, u.name), u.state === 'bad' ? el('button', { class: 'err', onclick: () => { u.state = 'wait'; u.done = 0; pump(); } }, '再試行') : el('span', {}, size(u.file.size))),
+    box.replaceChildren(el('div', { class: 'hd' }, left ? T('アップロード中（残り {0} 件）', left) : bad ? T('{0} 件をアップロードできませんでした', bad) : T('アップロードが完了しました'),
+      left ? el('button', { class: 'btn stop', onclick: stopUploads }, T('中止')) : el('button', { class: 'icon', ariaLabel: T('閉じる'), onclick: () => { ups.length = 0; tally = null; drawUps(); } }, svg(icon('x')))),
+    el('ul', {}, show.map(u => el('li', {}, el('div', { class: 'row' }, el('span', {}, u.name), u.state === 'bad' ? el('button', { class: 'err', onclick: () => { u.state = 'wait'; u.done = 0; pump(); } }, T('再試行')) : el('span', {}, size(u.file.size))),
       u.state === 'bad' ? el('div', { class: 'err' }, u.msg) : el('div', { class: 'bar' }, el('i', { style: 'width:' + (u.file.size ? u.done / u.file.size * 100 : 0) + '%' }))))));
   });
 }
@@ -904,34 +1016,50 @@ addEventListener('beforeunload', e => { if (running) e.preventDefault(); });
 $('pick').addEventListener('change', e => { upload([...e.target.files].map(file => ({ file }))); e.target.value = ''; });
 $('fab').addEventListener('click', () => $('pick').click());
 
+// 読めないファイルがあっても、ほかは送る。
 async function walk(entry, sub, out) {
-  if (entry.isFile) out.push({ file: await new Promise((a, b) => entry.file(a, b)), sub });
-  else {
-    const rd = entry.createReader();
-    for (let list; (list = await new Promise((a, b) => rd.readEntries(a, b))).length;) for (const e of list) await walk(e, (sub ? sub + '/' : '') + entry.name, out);
-  }
+  try {
+    if (entry.isFile) { out.files.push({ file: await new Promise((a, b) => entry.file(a, b)), sub }); return; }
+    const here = join(sub, entry.name), rd = entry.createReader();
+    out.folders.push(here);
+    for (let list; (list = await new Promise((a, b) => rd.readEntries(a, b))).length;) for (const e of list) await walk(e, here, out);
+  } catch { out.bad = true; }
 }
-let depth = 0;
+let depth = 0, over = null;
 const hasFiles = e => !drag && [...(e.dataTransfer?.types || [])].includes('Files');
-addEventListener('dragenter', e => { if (hasFiles(e) && S && !S.setup) { depth++; $('drop').hidden = false; $('dropdir').textContent = ui.dir ? '「' + ui.dir + '」に追加します' : ''; } });
-addEventListener('dragleave', e => { if (hasFiles(e) && --depth <= 0) { depth = 0; $('drop').hidden = true; } });
-addEventListener('dragover', e => { if (hasFiles(e)) e.preventDefault(); });
+// フォルダの上で離したら、そのフォルダに入れる。
+function aim(e) {
+  const t = e?.composedPath().find(x => x.dropDir !== undefined) || null;
+  if (t !== over) { over?.classList.remove('into'); t?.classList.add('into'); over = t; }
+  const dir = t ? t.dropDir : place0();
+  $('dropdir').textContent = T('「{0}」に追加します', dir ? base(dir) : T('ホーム'));
+  return dir;
+}
+function dropEnd() { depth = 0; over?.classList.remove('into'); over = null; $('drop').hidden = true; }
+addEventListener('dragenter', e => { if (hasFiles(e) && S && !S.setup) { depth++; $('drop').hidden = false; aim(e); } });
+addEventListener('dragleave', e => { if (hasFiles(e) && --depth <= 0) dropEnd(); });
+addEventListener('dragover', e => { if (hasFiles(e)) { e.preventDefault(); if (S && !S.setup) aim(e); } });
 addEventListener('selectstart', e => { if (!e.target.closest?.('input, textarea, pre, dialog, #viewer, #doc')) e.preventDefault(); });
 addEventListener('drop', async e => {
   if (drag) e.preventDefault();
   if (!hasFiles(e)) return;
   e.preventDefault();
-  depth = 0;
-  $('drop').hidden = true;
+  if (!S || S.setup) return;
+  const dir = aim(e);
+  dropEnd();
   const entries = [...e.dataTransfer.items].filter(i => i.kind === 'file').map(i => i.webkitGetAsEntry?.() || i.getAsFile());
-  const out = [];
-  for (const x of entries) { if (x instanceof File) out.push({ file: x }); else if (x) await walk(x, '', out).catch(() => toast('読み込めないファイルがありました')); }
-  if (out.length) upload(out);
+  const out = { files: [], folders: [], bad: false };
+  for (const x of entries) { if (x instanceof File) out.files.push({ file: x }); else if (x) await walk(x, '', out); }
+  if (out.bad) toast(T('読み込めないファイルがありました'));
+  if (out.files.length || out.folders.length) upload(out.files, out.folders, dir);
 });
 addEventListener('paste', e => {
   if (e.target.closest?.('input, textarea') || docs.active()) return;
   const f = [...(e.clipboardData?.files || [])];
-  if (f.length) upload(f.map(file => ({ file: file.name === 'image.png' ? new File([file], '貼り付け ' + new Date().toLocaleString('ja').replace(/[/:]/g, '-') + '.png', { type: file.type }) : file })));
+  const text = f.length ? '' : e.clipboardData?.getData('text/plain') || '';
+  // 文章だけなら、メモとして入れる。
+  if (text.trim() && canMake()) { e.preventDefault(); upload([{ file: new File([text], freeName(ui.dir, T('メモ'), '.md'), { type: 'text/markdown', lastModified: Date.now() }) }]); return; }
+  if (f.length) upload(f.map(file => ({ file: file.name === 'image.png' ? new File([file], T('貼り付け {0}', new Date().toLocaleString('ja').replace(/[/:]/g, '-')) + '.png', { type: file.type }) : file })));
 });
 
 // ---- 1 件を大きく見る ----
@@ -949,31 +1077,31 @@ function openViewer(p) {
     view.onerror = () => { view.onerror = () => view.replaceWith(fallback()); view.src = thumbURL(f, true); };
   } else if (isVid(p)) view = el('video', { src: fileURL(f), controls: true, playsInline: true, poster: thumbURL(f, true) });
   else if (AUD.includes(ext(p))) view = el('audio', { src: fileURL(f), controls: true });
-  else if (canRead(ext(p))) view = reader(f, ext(p), { el, svg, icon, phone, fail: () => { const b = fallback(); b.append(el('span', { class: 'sub' }, 'プレビューを表示できません')); return b; } });
+  else if (canRead(ext(p))) view = reader(f, ext(p), { el, svg, icon, phone, fail: () => { const b = fallback(); b.append(el('span', { class: 'sub' }, T('プレビューを表示できません'))); return b; } });
   else if (TEXT.includes(ext(p)) && f.size < 1e6) {
     view = el('pre', { class: 'doc' });
-    fetch(fileURL(f)).then(r => r.ok ? r.text() : Promise.reject()).then(t => { view.textContent = t; if (!t) view.replaceChildren(el('span', { class: 'sub' }, 'このファイルは空です')); }, () => view.replaceWith(fallback()));
+    fetch(fileURL(f)).then(r => r.ok ? r.text() : Promise.reject()).then(t => { view.textContent = t; if (!t) view.replaceChildren(el('span', { class: 'sub' }, T('このファイルは空です'))); }, () => view.replaceWith(fallback()));
   } else view = fallback();
   const pcs = S.devices.filter(d => d.pc && f.on.includes(d.id));
   const here = f.on.includes(S.host.id);
   $('viewer').className = canRead(ext(p)) ? 'reading' : '';
   $('viewer').replaceChildren(
     el('div', { class: 'stage', onclick: e => { if (e.target === e.currentTarget) closeViewer(); } }, view,
-      i > 0 ? el('button', { class: 'mv prev', ariaLabel: '前へ', onclick: () => mv(-1) }, svg(icon('left', 22))) : null,
-      i >= 0 && i < ui.order.length - 1 ? el('button', { class: 'mv next', ariaLabel: '次へ', onclick: () => mv(1) }, svg(icon('right', 22))) : null),
+      i > 0 ? el('button', { class: 'mv prev', ariaLabel: T('前へ'), onclick: () => mv(-1) }, svg(icon('left', 22))) : null,
+      i >= 0 && i < ui.order.length - 1 ? el('button', { class: 'mv next', ariaLabel: T('次へ'), onclick: () => mv(1) }, svg(icon('right', 22))) : null),
     el('div', { class: 'info' },
-      el('div', { class: 'top' }, el('button', { class: 'icon', ariaLabel: '閉じる', onclick: closeViewer }, svg(icon('x')))),
-      el('h3', {}, el('span', {}, base(p)), phone && canRead(ext(p)) ? el('button', { class: 'icon', ariaLabel: '詳細を表示', onclick: () => $('viewer').classList.toggle('more') }, svg(icon('info', 20))) : null),
-      el('dl', {}, el('dt', {}, '追加元'), el('dd', {}, who(f.origin, 20)), el('dt', {}, '追加日時'), el('dd', {}, when(f.addedAt, true)), el('dt', {}, 'サイズ'), el('dd', {}, size(f.size)),
-        dirOf(p) ? el('dt', { class: 'opt' }, 'フォルダ') : null, dirOf(p) ? el('dd', { class: 'opt' }, dirOf(p)) : null,
-        el('dt', { class: 'opt' }, '保存済みの PC'), el('dd', { class: 'opt stack' }, pcs.length ? pcs.map(d => who(d, 20)) : '同期待ち')),
+      el('div', { class: 'top' }, el('button', { class: 'icon', ariaLabel: T('閉じる'), onclick: closeViewer }, svg(icon('x')))),
+      el('h3', {}, el('span', {}, base(p)), phone && canRead(ext(p)) ? el('button', { class: 'icon', ariaLabel: T('詳細を表示'), onclick: () => $('viewer').classList.toggle('more') }, svg(icon('info', 20))) : null),
+      el('dl', {}, el('dt', {}, T('追加元')), el('dd', {}, who(f.origin, 20)), el('dt', {}, T('追加日時')), el('dd', {}, when(f.addedAt, true)), el('dt', {}, T('サイズ')), el('dd', {}, size(f.size)),
+        dirOf(p) ? el('dt', { class: 'opt' }, T('フォルダ')) : null, dirOf(p) ? el('dd', { class: 'opt' }, dirOf(p)) : null,
+        el('dt', { class: 'opt' }, T('保存済みの PC')), el('dd', { class: 'opt stack' }, pcs.length ? pcs.map(d => who(d, 20)) : T('同期待ち'))),
       el('div', { class: 'acts' },
-        phone && isMedia(p) ? el('button', { class: 'btn go', onclick: () => savePhotos([f]) }, svg(icon('photo')), '写真に保存') : null,
-        isText(f) ? el('button', { class: 'btn go', onclick: () => { closeViewer(); docs.open(p); } }, svg(icon('doc')), 'タブで開く') : null,
-        canOpen(f) ? el('button', { class: 'btn' + (isText(f) ? '' : ' go'), onclick: () => openApp(f) }, svg(icon('open')), 'アプリで開く') : null,
-        S.local && here ? el('button', { class: 'btn', onclick: () => attempt(() => api('/api/reveal', { Path: p })) }, svg(icon('folder')), mac ? 'Finder で表示' : 'エクスプローラーで表示') : null,
-        el('button', { class: 'btn', onclick: () => download([f]) }, svg(icon('down')), phone ? 'ファイルに保存' : 'ダウンロード'),
-        el('button', { class: 'btn bad', onclick: () => remove([f]) }, svg(icon('trash')), '削除'))));
+        phone && isMedia(p) ? el('button', { class: 'btn go', onclick: () => savePhotos([f]) }, svg(icon('photo')), T('写真に保存')) : null,
+        isText(f) ? el('button', { class: 'btn go', onclick: () => { closeViewer(); docs.open(p); } }, svg(icon('doc')), T('タブで開く')) : null,
+        canOpen(f) ? el('button', { class: 'btn' + (isText(f) ? '' : ' go'), onclick: () => openApp(f) }, svg(icon('open')), T('アプリで開く')) : null,
+        S.local && here ? el('button', { class: 'btn', onclick: () => attempt(() => api('/api/reveal', { Path: p })) }, svg(icon('folder')), mac ? T('Finder で表示') : T('エクスプローラーで表示')) : null,
+        el('button', { class: 'btn', onclick: () => download([f]) }, svg(icon('down')), phone ? T('ファイルに保存') : T('ダウンロード')),
+        el('button', { class: 'btn bad', onclick: () => remove([f]) }, svg(icon('trash')), T('削除')))));
   $('viewer').hidden = false;
 }
 function closeViewer() { ui.open = null; $('viewer').hidden = true; $('viewer').replaceChildren(); }
@@ -1016,13 +1144,16 @@ addEventListener('mouseup', e => { if (e.button === 3 || e.button === 4) { e.pre
 
 let onClose = null;
 function dialog(title, body, closed) {
-  const d = $('dlg');
+  const d = $('dlg'), before = onClose;
+  onClose = null;
   if (d.open) d.close();
-  d.replaceChildren(el('div', { class: 'in' }, el('h3', {}, title, el('button', { class: 'icon', type: 'button', ariaLabel: '閉じる', onclick: () => d.close() }, svg(icon('x')))), ...body.filter(Boolean)));
+  before?.();
+  d.replaceChildren(el('div', { class: 'in' }, el('h3', {}, title, el('button', { class: 'icon', type: 'button', ariaLabel: T('閉じる'), onclick: () => d.close() }, svg(icon('x')))), ...body.filter(Boolean)));
   d.showModal();
   onClose = closed || null;
 }
-$('dlg').addEventListener('close', () => { const f = onClose; onClose = null; f?.(); });
+// 閉じた知らせは遅れて届く。続けて次の窓を開いていたら、前の窓の分なので使わない。
+$('dlg').addEventListener('close', () => { if ($('dlg').open) return; const f = onClose; onClose = null; f?.(); });
 
 function form(title, body, label, act, danger) {
   const err = el('p', { class: 'err', hidden: true });
@@ -1032,10 +1163,49 @@ function form(title, body, label, act, danger) {
     btn.disabled = true;
     try { await act(); $('dlg').close(); } catch (x) { err.textContent = x.message; err.hidden = false; }
     btn.disabled = false;
-  } }, ...body, err, el('div', { class: 'foot' }, el('button', { class: 'btn', type: 'button', onclick: () => $('dlg').close() }, 'キャンセル'), btn));
+  } }, ...body, err, el('div', { class: 'foot' }, el('button', { class: 'btn', type: 'button', onclick: () => $('dlg').close() }, T('キャンセル')), btn));
   dialog(title, [f]);
   btn.focus();
 }
+
+// ---- 同じ名前があるとき ----
+
+// chooseAll は、ぶつかったものを 1 件ずつ見せて扱いを選んでもらう。取り消したら null を返す。
+// rule には「残りにも同じ扱い」で選んだものが入る。フォルダの中を続けて調べるときに引き継ぐ。
+async function chooseAll(list, rule = {}) {
+  const out = [];
+  for (const [i, c] of list.entries()) {
+    const can = ['both', !c.old.dir && !c.neu.dir ? 'replace' : '', c.old.dir && c.neu.dir && !c.move ? 'merge' : '', 'skip'].filter(Boolean);
+    let v = can.find(k => rule[k]);
+    if (!v) {
+      const r = await chooseOne(c, can, list.length - i - 1);
+      if (!r) return null;
+      v = r.how;
+      if (r.rest) { rule[v] = true; if (v === 'replace' || v === 'merge') rule[v === 'replace' ? 'merge' : 'replace'] = false; }
+    }
+    out.push(v);
+  }
+  return out;
+}
+function chooseOne(c, can, rest) {
+  return new Promise(res => {
+    let how = null;
+    const all = el('input', { type: 'checkbox' });
+    const row = (label, f) => el('div', {}, svg(fileIcon(f.dir ? 'folder' : isImg(c.name) ? 'image' : isVid(c.name) ? 'video' : 'doc', 30)),
+      el('span', { class: 'grow' }, T(label), el('small', {}, [f.dir ? T('フォルダ') : size(f.size || 0), !f.dir && f.mtime ? when(f.mtime, true) : ''].filter(Boolean).join(lang === 'en' ? ', ' : '、'))));
+    const label = { both: '両方残す', replace: '置き換える', merge: 'まとめる', skip: 'スキップ' };
+    const note = can.includes('replace') ? '置き換えた元のファイルは、7 日以内であればゴミ箱から復元できます。' : can.includes('merge') ? 'まとめると、フォルダの中身を 1 つにします。中に同じ名前のファイルがあっても、消えません。' : '';
+    dialog(T('同じ名前の項目があります'), [
+      el('p', {}, T('「{0}」は、{1}にすでにあります。', c.name, c.dir ? T('「{0}」', base(c.dir)) : T('ホーム'))),
+      el('div', { class: 'rowlist' }, row(T('いまある項目'), c.old), row(T('追加する項目'), c.neu)),
+      note ? el('p', { class: 'sub' }, T(note)) : null,
+      rest ? el('label', { class: 'sw' }, all, el('span', {}, T('残りの {0} 件にも同じ扱いをする', rest))) : null,
+      el('div', { class: 'foot' }, [...can].reverse().map(k => el('button', { class: 'btn' + (k === 'both' ? ' go' : ''), onclick: () => { how = k; $('dlg').close(); } }, T(label[k])))),
+    ], () => res(how && { how, rest: all.checked }));
+    $('dlg').querySelector('.foot .go').focus();
+  });
+}
+
 const ask = (title, text, label, act, danger) => form(title, [el('p', {}, text)], label, act, danger);
 
 function dropMenu(ev, items) { const r = ev.currentTarget.getBoundingClientRect(); menuAt(r.left, r.bottom + 6, items); }
@@ -1050,48 +1220,64 @@ function addDevice() {
     onState.delete(live);
     live = () => {};
     if (t === 'pc') return pcTab(body);
-    body.replaceChildren(el('p', {}, '準備中です。'));
+    body.replaceChildren(el('p', {}, T('準備中です。')));
     try {
       const r = await api('/api/invite', {});
       const code = el('div', { class: 'code' }, r.code.slice(0, 3) + ' ' + r.code.slice(3));
       const n = S.devices.length;
       body.replaceChildren(el('div', { class: 'invite' }, el('div', { class: 'qr', html: r.qr }),
-        el('ol', { class: 'steps' }, el('li', {}, 'iPhone を、この PC と同じ Wi-Fi に接続します。'), el('li', {}, 'カメラで QR コードを読み取り、Safari で開きます。'), el('li', {}, '画面の案内に沿って、証明書をインストールします。'), el('li', {}, '下の番号を入力します。'), el('li', {}, '開いたページを、ブックマークまたはホーム画面に追加します。'))),
-      el('div', { class: 'box' }, code, el('p', { class: 'sub', style: 'text-align:center' }, '10 分間有効です。1 回だけ使用できます。')),
-      el('p', { class: 'sub' }, '読み取れない場合: ' + r.url),
-      el('p', { class: 'sub' }, '次回からのアドレス: ' + r.name));
+        el('ol', { class: 'steps' }, el('li', {}, T('iPhone を、この PC と同じ Wi-Fi に接続します。')), el('li', {}, T('カメラで QR コードを読み取り、Safari で開きます。')), el('li', {}, T('画面の案内に沿って、証明書をインストールします。')), el('li', {}, T('下の番号を入力します。')), el('li', {}, T('開いたページを、ブックマークまたはホーム画面に追加します。')))),
+      el('div', { class: 'box' }, code, el('p', { class: 'sub', style: 'text-align:center' }, T('10 分間有効です。1 回だけ使用できます。'))),
+      el('p', { class: 'sub' }, T('読み取れない場合: {0}', r.url)),
+      el('p', { class: 'sub' }, T('次回からのアドレス: {0}', r.name)), troubles());
       live = () => {
-        if (S.devices.length > n) { onState.delete(live); $('dlg').close(); toast('「' + S.devices.at(-1).name + '」を追加しました'); }
-        else if (!S.inviteActive) { onState.delete(live); body.replaceChildren(el('p', {}, 'この番号は使用済みか、期限切れです。'), el('button', { class: 'btn', onclick: () => show('phone') }, '新しい番号を発行')); }
+        if (S.devices.length > n) { onState.delete(live); $('dlg').close(); toast(T('「{0}」を追加しました', S.devices.at(-1).name)); }
+        else if (!S.inviteActive) { onState.delete(live); body.replaceChildren(el('p', {}, T('この番号は使用済みか、期限切れです。')), el('button', { class: 'btn', onclick: () => show('phone') }, T('新しい番号を発行'))); }
       };
       await load();
       onState.add(live);
     } catch (e) { body.replaceChildren(el('p', { class: 'err' }, e.message)); }
   };
   let live = () => {};
-  dialog('デバイスを追加', [tabs, body], () => { onState.delete(live); onState.delete(pcLive); });
+  dialog(T('デバイスを追加'), [tabs, body], () => { onState.delete(live); onState.delete(pcLive); });
   show('phone');
 }
 
+// つながらないときに、上から順に確かめてもらうこと。
+const troubles = () => el('details', { class: 'help' }, el('summary', {}, T('つながらないとき')), el('ul', {},
+  el('li', {}, T('両方を同じ Wi-Fi に接続します。来客用の Wi-Fi は、機器どうしの通信を止めていることがあります。')),
+  el('li', {}, T('VPN を使っている場合は、一時的にオフにします。')),
+  el('li', {}, T('Windows では、Wi-Fi のプロパティでネットワークの種類を「プライベート」にします。')),
+  el('li', {}, T('Mac では、「システム設定」→「プライバシーとセキュリティ」→「ローカルネットワーク」で LocalDesk をオンにします。'))));
 let pcLive = () => {};
 async function pcTab(body) {
   const addrs = await api('/api/address', undefined, 'GET').catch(() => []);
   const list = el('div'), err = el('p', { class: 'err', hidden: true });
+  // 知らせが届かない Wi-Fi のために、アドレスを 1 つずつ尋ねる探し方も用意する。
+  const deep = el('button', { class: 'btn', style: 'display:flex;margin-top:10px', onclick: async () => {
+    deep.disabled = true;
+    deep.textContent = T('探しています');
+    await attempt(() => api('/api/pair/search', {}));
+    deep.disabled = false;
+    deep.textContent = T('くわしく探す');
+    if (!S.found.length) toast(T('見つかりませんでした'));
+  } }, T('くわしく探す'));
   const start = async (a, b) => {
     b.disabled = true;
     err.hidden = true;
     try { await api('/api/pair/start', { Addr: a }); } catch (e) { err.textContent = e.message; err.hidden = false; }
     b.disabled = false;
   };
-  const inp = el('input', { class: 'text', placeholder: '例: 192.168.1.10' });
+  const inp = el('input', { class: 'text', placeholder: T('例: 192.168.1.10') });
   onState.delete(pcLive);
   pcLive = () => {
-    list.replaceChildren(S.found.length ? el('div', { class: 'rowlist' }, S.found.map(f => el('div', {}, svg(device(f.kind, '#9aa7bd', 24)), el('span', { class: 'grow' }, f.name, el('small', {}, f.addr.replace(/:443$/, ''))), el('button', { class: 'btn go', onclick: e => start(f.addr, e.currentTarget) }, '接続')))) : el('div', { class: 'box' }, '近くの PC を探しています。追加する PC でも LocalDesk を起動してください。'));
+    list.replaceChildren(S.found.length ? el('div', { class: 'rowlist' }, S.found.map(f => el('div', {}, svg(device(f.kind, '#9aa7bd', 24)), el('span', { class: 'grow' }, f.name, el('small', {}, f.addr.replace(/:443$/, ''))), el('button', { class: 'btn go', onclick: e => start(f.addr, e.currentTarget) }, T('接続'))))) : el('div', { class: 'box' }, T('近くの PC を探しています。追加する PC でも LocalDesk を起動してください。'), deep));
   };
   pcLive();
   onState.add(pcLive);
-  body.replaceChildren(list, err, el('form', { class: 'field', onsubmit: e => { e.preventDefault(); start(inp.value, e.submitter); } }, el('b', {}, '表示されない場合は、相手のアドレスを入力してください'), el('div', { class: 'row' }, inp, el('button', { class: 'btn' }, '接続')), el('span', { class: 'sub' }, 'この PC のアドレス: ' + (addrs.join('、') || 'Wi-Fi に接続されていません'))),
-    el('p', { class: 'sub' }, '接続すると、両方の共有フォルダの内容が統合されます。'));
+  body.replaceChildren(list, err, el('form', { class: 'field', onsubmit: e => { e.preventDefault(); start(inp.value, e.submitter); } }, el('b', {}, T('表示されない場合は、相手のアドレスを入力してください')), el('div', { class: 'row' }, inp, el('button', { class: 'btn' }, T('接続'))), el('span', { class: 'sub' }, T('この PC のアドレス: {0}', addrs.join(', ') || T('Wi-Fi に接続されていません')))),
+    el('p', { class: 'sub' }, T('接続すると、両方の共有フォルダの内容が統合されます。')),
+      troubles());
 }
 
 let pairShown = '';
@@ -1103,12 +1289,12 @@ function pairDialogs() {
   pairShown = sig;
   const num = c => el('div', { class: 'box' }, el('div', { class: 'code' }, c.slice(0, 3) + ' ' + c.slice(3)));
   const send = (Side, OK) => attempt(() => api('/api/pair/answer', { Side, OK }));
-  const buttons = (side, yes) => el('div', { class: 'foot' }, el('button', { class: 'btn', onclick: () => { send(side, false); $('dlg').close(); } }, 'キャンセル'), el('button', { class: 'btn go', onclick: () => { send(side, true); if (side === 'in') $('dlg').close(); } }, yes));
-  if (i) dialog('接続の確認', [el('p', {}, '「' + i.name + '」が接続を求めています。相手の画面と番号が一致していることを確認してください。'), num(i.code), buttons('in', '一致を確認して許可')]);
-  else if (o?.state === 'failed') dialog('接続できませんでした', [el('p', {}, o.msg)], () => send('out', false));
-  else if (o?.state === 'done') { if ($('dlg').open) $('dlg').close(); if (before) toast('「' + o.name + '」と接続しました'); }
-  else if (o && !o.ok) dialog('番号の確認', [el('p', {}, '「' + o.name + '」の画面に表示されている番号と、一致していることを確認してください。'), num(o.code), buttons('out', '一致を確認')]);
-  else if (o) dialog('相手の許可を待っています', [el('p', {}, '「' + o.name + '」の画面で、「一致を確認して許可」を押してください。'), num(o.code)]);
+  const buttons = (side, yes) => el('div', { class: 'foot' }, el('button', { class: 'btn', onclick: () => { send(side, false); $('dlg').close(); } }, T('キャンセル')), el('button', { class: 'btn go', onclick: () => { send(side, true); if (side === 'in') $('dlg').close(); } }, yes));
+  if (i) dialog(T('接続の確認'), [el('p', {}, T('「{0}」が接続を求めています。相手の画面と番号が一致していることを確認してください。', i.name)), num(i.code), buttons('in', T('一致を確認して許可'))]);
+  else if (o?.state === 'failed') dialog(T('接続できませんでした'), [el('p', {}, said(o.msg))], () => send('out', false));
+  else if (o?.state === 'done') { if ($('dlg').open) $('dlg').close(); if (before) toast(T('「{0}」と接続しました', o.name)); }
+  else if (o && !o.ok) dialog(T('番号の確認'), [el('p', {}, T('「{0}」の画面に表示されている番号と、一致していることを確認してください。', o.name)), num(o.code), buttons('out', T('一致を確認'))]);
+  else if (o) dialog(T('相手の許可を待っています'), [el('p', {}, T('「{0}」の画面で、「一致を確認して許可」を押してください。', o.name)), num(o.code)]);
   else if (before.startsWith('in') && $('dlg').open) $('dlg').close();
 }
 
@@ -1117,15 +1303,15 @@ function pairDialogs() {
 function folderField(value, hint) {
   const inp = el('input', { class: 'text', value, spellcheck: false, autocomplete: 'off' });
   const info = el('span', { class: 'sub' }, hint);
-  const box = el('div', { class: 'field' }, el('b', {}, '保存先フォルダ'), el('div', { class: 'row' }, inp, el('button', { class: 'btn', type: 'button', onclick: async () => {
+  const box = el('div', { class: 'field' }, el('b', {}, T('保存先フォルダ')), el('div', { class: 'row' }, inp, el('button', { class: 'btn', type: 'button', onclick: async () => {
     const r = await api('/api/pick-folder', {}).catch(() => null);
     if (r) { inp.value = r.path; look(); }
-  } }, '変更')), info);
+  } }, T('変更'))), info);
   const look = async () => {
     try {
       const r = await api('/api/check-folder', { Path: inp.value });
       info.className = 'sub';
-      info.textContent = r.same ? hint : r.used ? '以前に共有していたフォルダです。' : r.files ? 'このフォルダには ' + r.files + ' 件のファイルがあります。すべて共有され、ほかのデバイスからも表示されます。' : 'この場所に保存します。';
+      info.textContent = r.same ? hint : r.used ? T('以前に共有していたフォルダです。') : r.files ? T('このフォルダには {0} 件のファイルがあります。すべて共有され、ほかのデバイスからも表示されます。', r.files) : T('この場所に保存します。');
       if (r.files && !r.same) info.className = 'err';
     } catch (e) { info.className = 'err'; info.textContent = e.message; }
   };
@@ -1135,26 +1321,51 @@ function folderField(value, hint) {
 
 function settings() {
   const name = el('input', { class: 'text', value: S.host.name, maxLength: 40 });
-  const f = folderField(S.workspace, '変更すると、現在のファイルは新しい場所にコピーされます。元のフォルダは残ります。');
+  const f = folderField(S.workspace, T('変更すると、現在のファイルは新しい場所にコピーされます。元のフォルダは残ります。'));
+  const l = languageField();
   const me = S.devices.find(d => d.self);
   const auto = el('input', { type: 'checkbox', checked: me.autoCopy });
   const others = S.devices.filter(d => !d.self);
-  form('設定', [
-    el('label', { class: 'field' }, el('b', {}, 'この PC の名前'), name), f.box,
-    el('label', { class: 'sw' }, auto, el('span', {}, 'ほかのデバイスのファイルを、この PC にも保存', el('small', {}, 'オフにすると一覧だけを表示し、開くときに取得します。'))),
-    others.length ? el('div', { class: 'field' }, el('b', {}, '登録済みのデバイス'), el('div', { class: 'rowlist' }, others.map(d => el('div', {}, devIcon(d, 24), el('span', { class: 'grow' }, d.name, el('small', {}, kindLabel[d.kind] + (d.online ? '、オンライン' : '、オフライン'))),
-      d.pc ? null : el('button', { class: 'btn', type: 'button', onclick: () => renameDevice(d) }, '名前を変更'),
-      d.pc && d.online ? null : el('button', { class: 'btn bad', type: 'button', onclick: () => ask('登録を解除', '「' + d.name + '」の登録を解除します。' + (d.pc ? 'この PC が次に起動すると、再び一覧に表示されます。完全に解除するには、その PC の設定で「接続をリセット」を選択してください。' : 'このデバイスからはアクセスできなくなります。追加したファイルは残ります。'), '解除', () => api('/api/devices/remove', { ID: d.id }), true) }, '解除'))))) : null,
-    S.linked ? el('div', {}, el('button', { class: 'btn bad', type: 'button', onclick: () => ask('接続をリセット', 'この PC を、ほかの PC と iPhone から切り離します。ファイルはこの PC に残ります。iPhone を再び接続するには、証明書の再インストールが必要です。', 'リセット', async () => { await api('/api/group/leave', {}); toast('接続をリセットしました'); }, true) }, '接続をリセット')) : null,
-  ].filter(Boolean), '保存', async () => {
+  form(T('設定'), [
+    el('label', { class: 'field' }, el('b', {}, T('この PC の名前')), name), f.box, l.box,
+    el('label', { class: 'sw' }, auto, el('span', {}, T('ほかのデバイスのファイルを、この PC にも保存'), el('small', {}, T('オフにすると一覧だけを表示し、開くときに取得します。')))),
+    others.length ? el('div', { class: 'field' }, el('b', {}, T('登録済みのデバイス')), el('div', { class: 'rowlist' }, others.map(d => el('div', {}, devIcon(d, 24), el('span', { class: 'grow' }, d.name, el('small', {}, d.online ? T('{0}、オンライン', T(kindLabel[d.kind])) : T('{0}、オフライン', T(kindLabel[d.kind])))),
+      d.pc ? null : el('button', { class: 'btn', type: 'button', onclick: () => renameDevice(d) }, T('名前を変更')),
+      d.pc && d.online ? null : el('button', { class: 'btn bad', type: 'button', onclick: () => ask(T('登録を解除'), d.pc ? T('「{0}」の登録を解除します。この PC が次に起動すると、再び一覧に表示されます。完全に解除するには、その PC の設定で「接続をリセット」を選択してください。', d.name) : T('「{0}」の登録を解除します。このデバイスからはアクセスできなくなります。追加したファイルは残ります。', d.name), T('登録解除'), () => api('/api/devices/remove', { ID: d.id }), true) }, T('登録解除')))))) : null,
+    S.linked ? el('div', {}, el('button', { class: 'btn bad', type: 'button', onclick: () => ask(T('接続をリセット'), T('この PC を、ほかの PC と iPhone から切り離します。ファイルはこの PC に残ります。iPhone を再び接続するには、証明書の再インストールが必要です。'), T('リセット'), async () => { await api('/api/group/leave', {}); toast(T('接続をリセットしました')); }, true) }, T('接続をリセット'))) : null,
+  ].filter(Boolean), T('保存'), async () => {
     await api('/api/settings', { Name: name.value, Workspace: f.inp.value === S.workspace ? '' : f.inp.value, AutoCopy: auto.checked });
-    toast('設定を保存しました');
+    await saveLanguage(l.sel.value);
+    toast(T('設定を保存しました'));
   });
 }
 
+function languageField() {
+  const sel = el('select', { class: 'text' }, el('option', { value: '' }, T('デバイスの言語に合わせる')), Object.entries(LANGS).map(([k, v]) => el('option', { value: k, lang: k === 'zh' ? 'zh-Hans' : k }, v)));
+  sel.value = chosen();
+  return { sel, box: el('label', { class: 'field' }, el('b', {}, T('言語')), sel, el('span', { class: 'sub' }, T('このデバイスの表示だけが変わります。'))) };
+}
+async function saveLanguage(v) {
+  if (v === chosen()) return;
+  await api('/api/lang', { Lang: v });
+  await load();
+}
+function languageDialog() {
+  const l = languageField();
+  form(T('言語'), [l.box], T('保存'), () => saveLanguage(l.sel.value));
+}
+// 言語が変わったら、作り置きのカードも捨てて、すべて描き直す。
+function repaint() {
+  cache.clear();
+  fillPage();
+  $('fab').replaceChildren(svg(icon('up')), T('アップロード'));
+  docs.repaint();
+}
+addEventListener('langchange', () => { repaint(); if (S && !S.setup) render(); });
+
 function renameDevice(d) {
   const inp = el('input', { class: 'text', value: d.name, maxLength: 30 });
-  form('名前を変更', [inp], '変更', () => api('/api/devices/rename', { ID: d.id, Name: inp.value }));
+  form(T('名前を変更'), [inp], T('変更'), () => api('/api/devices/rename', { ID: d.id, Name: inp.value }));
   inp.select();
 }
 
@@ -1164,8 +1375,8 @@ async function setupScreen() {
   settingUp = true;
   const d = await api('/api/defaults', undefined, 'GET');
   const name = el('input', { class: 'text', value: d.name, maxLength: 40 });
-  const f = folderField(d.workspace, 'このフォルダの内容が、ほかのデバイスと共有されます。あとから変更できます。');
-  const err = el('p', { class: 'err', hidden: true }), btn = el('button', { class: 'btn go' }, '始める');
+  const f = folderField(d.workspace, T('このフォルダの内容が、ほかのデバイスと共有されます。あとから変更できます。'));
+  const err = el('p', { class: 'err', hidden: true }), btn = el('button', { class: 'btn go' }, T('始める'));
   const page = el('div', { class: 'page' }, el('form', { class: 'sheet', onsubmit: async e => {
     e.preventDefault();
     btn.disabled = true;
@@ -1175,9 +1386,9 @@ async function setupScreen() {
       settingUp = false;
       await load();
     } catch (x) { err.textContent = x.message; err.hidden = false; btn.disabled = false; }
-  } }, el('h1', {}, el('img', { src: '/web/icon.png', width: 40, height: 40, alt: '' }), 'LocalDesk へようこそ'),
-  el('p', {}, '同じ Wi-Fi に接続した Mac、Windows、iPhone の間で、ファイルを共有できます。'),
-  el('label', { class: 'field' }, el('b', {}, 'この PC の名前'), name, el('span', { class: 'sub' }, 'ファイルの追加元として表示されます。')), f.box, err, btn));
+  } }, el('h1', {}, el('img', { src: '/web/icon.png', width: 40, height: 40, alt: '' }), T('LocalDesk へようこそ')),
+  el('p', {}, T('同じ Wi-Fi に接続した Mac、Windows、iPhone の間で、ファイルを共有できます。')),
+  el('label', { class: 'field' }, el('b', {}, T('この PC の名前')), name, el('span', { class: 'sub' }, T('ファイルの追加元として表示されます。'))), f.box, err, btn));
   page.style.cssText = 'position:fixed;inset:0;background:var(--bg);z-index:5';
   document.body.append(page);
 }
@@ -1186,7 +1397,7 @@ async function setupScreen() {
 
 $('menu').append(svg(icon('menu')));
 $('searchicon').append(svg(icon('search', 16)));
-$('fab').append(svg(icon('up')), 'アップロード');
+repaint();
 $('menu').onclick = () => document.body.classList.add('menu');
 $('shade').onclick = () => document.body.classList.remove('menu');
 $('q').addEventListener('input', e => { ui.q = e.target.value; ui.shown = PAGE; if (S) renderList(); });
