@@ -7,7 +7,7 @@
 <p><b>Share one folder between your Mac, Windows PC and iPhone over your own Wi-Fi</b></p>
 
 <p>
-<a href="https://github.com/akikisai/localdesk/releases/latest"><img src="https://img.shields.io/badge/release-v1.3.0-2f5fa8" alt="release"></a>
+<a href="https://github.com/akikisai/localdesk/releases/latest"><img src="https://img.shields.io/badge/release-v1.3.1-2f5fa8" alt="release"></a>
 <img src="https://img.shields.io/badge/macOS-12%2B-2c3a55" alt="macOS 12+">
 <img src="https://img.shields.io/badge/Windows-10%2B-2c3a55" alt="Windows 10+">
 <img src="https://img.shields.io/badge/iPhone-Safari%20%7C%20Chrome-2c3a55" alt="iPhone: Safari, Chrome">
