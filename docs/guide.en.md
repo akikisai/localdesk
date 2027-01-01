@@ -1,21 +1,28 @@
 ## LocalDesk guide
 
-[日本語](guide.md) | **English** | [简体中文](guide.zh-CN.md)
+[简体中文](guide.zh-CN.md) | **English** | [日本語](guide.ja.md)
 
-## Link two PCs
+## Put your PCs on the same Desk
 
-1. Start the app on both PCs
-2. On either PC, open "Add device", choose "PC", and click "Connect" next to the other PC
-3. Check that both screens show the same number, then confirm on both
+A Desk is a shared folder that all your connected devices use together.
+No PC is in charge, so you can start from any of them.
 
-For a third PC, link it to any one of the others and it joins the whole group.
-Two PCs that both already have registered devices cannot be linked. On the one you do not want to keep, open "Settings" and click "Reset connections".
+1. On the first PC, choose a name and a folder, then click "Create Desk"
+2. On the second PC, choose a name and a folder, then click "Join" next to the first PC under "Join an existing Desk"
+3. Check that both screens show the same number, then click "Numbers match" on both
+
+Files that were already on either PC are combined, and both PCs get all of them.
+For a third PC, connect it to any one of the others and it joins the same Desk.
+
+If both PCs are already in use, connect them from "Nearby computers" on the left.
+The button says "Join" when your Desk has no other devices, and "Invite" when it does.
+Two Desks that both have other devices cannot be combined. On one of the PCs, open "Settings" and click "Leave this Desk".
 
 ## Link an iPhone
 
 One certificate on the iPhone works for every linked PC.
 
-1. On a PC, open "Add device", scan the QR code with the iPhone camera, and open it in Safari
+1. On a PC, open "Add device", choose "Add an iPhone", scan the QR code with the iPhone camera, and open it in Safari
     - Chrome and other browsers cannot install the certificate
 2. Follow the steps on screen to install the certificate and trust it
 3. Open LocalDesk and enter the number shown on the PC
@@ -93,6 +100,11 @@ If you reuse the name of a deleted file, the old one stays in the list with a nu
 
 The app is available in Japanese, English and Simplified Chinese, and follows the language of each device at first.
 Change it in "Settings" on a PC, or with "Language" in the menu on the iPhone. Each device remembers its own choice.
+
+## The tour
+
+The first time you open LocalDesk, a tour dims the screen and points out one part at a time.
+Press Esc or "Skip" to end it, and open it again from "How to use" on the left.
 
 ## Good to know
 

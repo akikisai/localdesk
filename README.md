@@ -4,7 +4,7 @@
 
 <h1>LocalDesk</h1>
 
-<p><b>同じ Wi-Fi の Mac、Windows、iPhone で、1 つのフォルダを共有するアプリ</b></p>
+<p><b>在同一个 Wi-Fi 下，让 Mac、Windows 和 iPhone 共用一个文件夹</b></p>
 
 <p>
 <a href="https://github.com/akikisai/localdesk/releases/latest"><img src="https://img.shields.io/github/v/release/akikisai/localdesk?color=2f5fa8&label=release" alt="release"></a>
@@ -14,107 +14,128 @@
 <img src="https://img.shields.io/badge/Go-1.27-4f86d9" alt="Go 1.27">
 </p>
 
-<p><b>日本語</b> | <a href="README.en.md">English</a> | <a href="README.zh-CN.md">简体中文</a></p>
+<p><b>简体中文</b> | <a href="README.en.md">English</a> | <a href="README.ja.md">日本語</a></p>
 
 </div>
 
-![PC と iPhone で同じフォルダを開いた LocalDesk の画面](docs/images/hero-ja.webp)
+![电脑和 iPhone 打开同一个文件夹的 LocalDesk 界面](docs/images/hero-zh.webp)
 
-## できること
+## 能做什么
 
-- 写真と動画: iPhone で選んでまとめて送り、PC の写真も iPhone の「写真」にまとめて保存する
-- PC どうしの同期: 1 台のフォルダに入れたファイルが、ほかの PC にも自動で届く
-- 書類の閲覧: PDF、Word、Excel などを、iPhone でもその場で開く
-- メモの編集: txt と md をタブで開いて書くと、ほかのデバイスにも届く
-- Finder と同じ操作: ドラッグ、右クリック、⌘C と ⌘V、デスクトップへのドラッグが使える
+- 照片和视频：在 iPhone 上多选后一次发送，也能把电脑里的照片一次存进 iPhone 的“照片”
+- 电脑之间同步：文件放进一台电脑的文件夹，其他电脑会自动收到
+- 查看文档：在 iPhone 上直接打开 PDF、Word、Excel 等文件
+- 编辑笔记：用标签页打开 txt 和 md，写完后其他设备也会更新
+- 操作和访达一样：支持拖动、右键、复制粘贴，也能直接拖到桌面
 
 <table>
 <tr>
-<td align="center" width="33%"><img src="docs/images/phone-select-ja.webp" width="250" alt="まとめて保存"></td>
-<td align="center" width="33%"><img src="docs/images/phone-pdf-ja.webp" width="250" alt="書類をその場で見る"></td>
-<td align="center" width="33%"><img src="docs/images/phone-home-ja.webp" width="250" alt="どこから来たかが分かる"></td>
+<td align="center" width="33%"><img src="docs/images/phone-select-zh.webp" width="250" alt="一次保存多张"></td>
+<td align="center" width="33%"><img src="docs/images/phone-pdf-zh.webp" width="250" alt="直接查看文档"></td>
+<td align="center" width="33%"><img src="docs/images/phone-home-zh.webp" width="250" alt="知道文件从哪来"></td>
 </tr>
 <tr>
-<td align="center" valign="top"><b>まとめて保存</b><br>選んだ写真を「写真」に入れる</td>
-<td align="center" valign="top"><b>書類をその場で見る</b><br>PDF や Excel もすぐ開く</td>
-<td align="center" valign="top"><b>どこから来たかが分かる</b><br>追加したデバイスの名前が出る</td>
+<td align="center" valign="top"><b>一次保存多张</b><br>把选中的照片存进“照片”App</td>
+<td align="center" valign="top"><b>直接查看文档</b><br>直接打开 PDF 和 Excel</td>
+<td align="center" valign="top"><b>知道文件从哪来</b><br>每个文件都显示是哪台设备添加的</td>
 </tr>
 </table>
 
-![メモをタブで開いた画面](docs/images/editor-ja.webp)
+![用标签页打开笔记的界面](docs/images/editor-zh.webp)
 
-## 入れ方
+## 安装
 
-Mac のターミナルで流す。
+Mac 在“终端”里运行：
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/akikisai/localdesk/main/install.sh | bash
 ```
 
-Windows の PowerShell かコマンドプロンプトで流す。
+Windows 在 PowerShell 或命令提示符里运行：
 
 ```powershell
 powershell -c "irm https://raw.githubusercontent.com/akikisai/localdesk/main/install.ps1 | iex"
 ```
 
-アプリが入って起動する。同じコマンドをもう一度流すと、最新版に更新される。
-iPhone にアプリは入れない。PC の画面に出る QR コードをカメラで読み、通信を暗号化するための証明書だけを入れる。
+运行后会自动安装并启动。再运行一次同样的命令，就会更新到最新版。
+iPhone 不需要安装 App，用相机扫描电脑上显示的二维码，再添加用于加密通信的证书即可。
 
-1. 起動した PC で、名前と保存するフォルダを決める
-2. 「デバイスを追加」から、ほかの PC か iPhone をつなぐ
-3. PC に表示された番号を確かめて、登録を終える
+1. 在电脑上设置名称和保存文件夹
+2. 第一台电脑选择“新建 Desk”，之后的电脑选择“加入已有的 Desk”
+3. 确认两边屏幕上的数字相同，然后在两边都点击“数字相同”
+4. iPhone 通过“添加设备”显示的二维码加入
 
-手順の詳細は [使い方](docs/guide.md) にある。
+Desk 是已连接的设备共同使用的共享文件夹。没有主电脑之分，从哪一台操作都可以。
+首次启动时会用气泡提示依次介绍用法，之后也可以从“使用指南”再次查看。
 
-## 仕組み
+详细步骤请看[使用说明](docs/guide.zh-CN.md)。
 
-PC にはアプリを入れ、iPhone はブラウザーで `https://localdesk.local` を開く。
-ファイルの実体は各 PC の普通のフォルダにあり、アプリを消しても残る。
+## 卸载
 
-![iPhone、Mac、Windows が同じ Wi-Fi の中でつながる図](docs/images/flow-ja.webp)
+Mac 在“终端”里运行：
 
-## 仕様
+```bash
+curl -fsSL https://raw.githubusercontent.com/akikisai/localdesk/main/uninstall.sh | bash
+```
 
-![ファイルを入れたとき、別々に変えたとき、削除したときの扱い](docs/images/rules-ja.webp)
+Windows 在 PowerShell 或命令提示符里运行：
 
-| 項目 | 内容 |
+```powershell
+powershell -c "irm https://raw.githubusercontent.com/akikisai/localdesk/main/uninstall.ps1 | iex"
+```
+
+会删除应用、设置和设备登记信息，共享文件夹里的文件会保留。
+如果在 iPhone 上安装过证书，请在“设置”→“通用”→“VPN 与设备管理”中删除“LocalDesk”。
+
+## 工作方式
+
+电脑上安装应用，iPhone 用浏览器打开 `https://localdesk.local`。
+文件就放在每台电脑的普通文件夹里，删除应用后文件仍然保留。
+
+![iPhone、Mac、Windows 在同一个 Wi-Fi 内连接的示意图](docs/images/flow-zh.webp)
+
+## 规格
+
+![添加文件、两台电脑分别修改、删除文件时的处理方式](docs/images/rules-zh.webp)
+
+| 项目 | 内容 |
 |---|---|
-| PC | macOS 12 以降（Intel、Apple シリコン）、Windows 10 以降 |
-| スマホ | iPhone（登録は Safari、そのあとは Chrome でも使える） |
-| 保存先 | 書類の中の `LocalDesk`。別のフォルダにも変えられる |
-| 通信 | 同じ Wi-Fi の中だけで、HTTPS で暗号化する |
-| 登録 | PC に出る番号を入力したデバイスだけが使える |
-| 閲覧できる書類 | PDF は Mac か Windows、Word、Excel、PowerPoint、Pages、Numbers、Keynote は Mac が起動しているときに開ける |
-| 同期する時間 | 両方の PC が起動している間 |
-| ゴミ箱 | 7 日間、どのデバイスからでも復元できる |
-| 同じ名前のファイル | 両方残す、置き換える、スキップから選ぶ。置き換えた元のファイルもゴミ箱に残る |
-| 画面の言語 | 日本語、英語、中国語（簡体字）。端末の言語に合わせ、設定でも変えられる |
+| 电脑 | macOS 12 及以上（Intel、Apple 芯片），Windows 10 及以上 |
+| 手机 | iPhone（用 Safari 登记，之后也可以用 Chrome） |
+| 保存位置 | “文稿”（Windows 为“文档”）里的 `LocalDesk`，可以改成其他文件夹 |
+| 通信 | 只在同一个 Wi-Fi 内进行，用 HTTPS 加密 |
+| 登记 | 只有输入了电脑上所显示数字的设备才能使用 |
+| 文档预览 | PDF 需要 Mac 或 Windows 正在运行；Word、Excel、PowerPoint、Pages、Numbers、Keynote 需要 Mac 正在运行 |
+| 同步时间 | 两台电脑都开着的时候 |
+| 废纸篓 | 7 天内可以在任何设备上恢复 |
+| 同名文件 | 可选择保留两者、替换或跳过，被替换的文件也会留在废纸篓 |
+| 界面语言 | 日语、英语、简体中文，默认跟随设备语言，也可以在设置中更改 |
 
-Windows 版は、実機での動作を確認している途中である。
+Windows 版仍在实机测试中。
 
-## 知っておくこと
+## 注意事项
 
-- 開発者の登録をしていないので、[Releases](https://github.com/akikisai/localdesk/releases) の zip をブラウザーで落として開くと警告が出る
-    - Mac は「システム設定」の「プライバシーとセキュリティ」で「このまま開く」を押す
-    - Windows は「詳細情報」から「実行」を選ぶ
-- 会社の PC では、私物のアプリを入れてよいかを先に確かめる
+- 应用没有在 Apple 和 Microsoft 登记开发者，用浏览器从 [Releases](https://github.com/akikisai/localdesk/releases) 下载 zip 再打开时会出现警告
+    - Mac：在“系统设置”的“隐私与安全性”里点击“仍要打开”
+    - Windows：点击“更多信息”，再选择“仍要运行”
+- 在公司电脑上安装前，请先确认是否允许安装个人应用
 
-## 開発
+## 开发
 
-Go の標準ライブラリと、Mac の窓だけ Swift で作っている。
-[mise](https://mise.jdx.dev/) と Xcode のコマンドラインツールを使い、次のコマンドで `dist/` に配布物ができる。
+主体用 Go 标准库编写，Mac 的窗口部分用 Swift。
+需要 [mise](https://mise.jdx.dev/) 和 Xcode 命令行工具，运行下面的命令后，安装包会生成在 `dist/`。
 
 ```bash
 ./build.sh
 ```
 
-テストは次のコマンドで流す。
+运行测试：
 
 ```bash
 mise exec go@1.27.3 -- go test -race ./...
 ```
 
-新しい版は、commit したあとで版を指定して公開する。
+提交后，指定版本号发布新版：
 
 ```bash
 ./release.sh 1.0.1

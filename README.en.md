@@ -14,7 +14,7 @@
 <img src="https://img.shields.io/badge/Go-1.27-4f86d9" alt="Go 1.27">
 </p>
 
-<p><a href="README.md">日本語</a> | <b>English</b> | <a href="README.zh-CN.md">简体中文</a></p>
+<p><a href="README.md">简体中文</a> | <b>English</b> | <a href="README.ja.md">日本語</a></p>
 
 </div>
 
@@ -43,8 +43,6 @@
 
 ![A note open in a tab](docs/images/editor-en.webp)
 
-The app itself is in Japanese only for now. The guide below gives the Japanese button names next to the English ones.
-
 ## Install
 
 Mac, in Terminal:
@@ -63,10 +61,31 @@ This installs the app and starts it. Run the same command again to update.
 The iPhone needs no app. Scan the QR code shown on your PC and add the certificate that encrypts the connection.
 
 1. On the PC, choose a name and a folder
-2. Click "デバイスを追加" (Add device) and link another PC or an iPhone
-3. Check the number shown on the PC to finish
+2. On the first PC, choose "Create a new Desk". On the next ones, choose "Join an existing Desk"
+3. Check that both screens show the same number, then click "Numbers match" on both
+4. For an iPhone, click "Add device" and scan the QR code
+
+A Desk is a shared folder that all your connected devices use together. No PC is in charge, so you can start from any of them.
+A short tour points out each part of the screen the first time. Open it again from "How to use".
 
 See the [guide](docs/guide.en.md) for the full steps.
+
+## Uninstall
+
+Mac, in Terminal:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/akikisai/localdesk/main/uninstall.sh | bash
+```
+
+Windows, in PowerShell or Command Prompt:
+
+```powershell
+powershell -c "irm https://raw.githubusercontent.com/akikisai/localdesk/main/uninstall.ps1 | iex"
+```
+
+This removes the app, its settings and the list of linked devices. The files in your shared folder stay.
+If you added the certificate to an iPhone, remove "LocalDesk" under Settings, General, VPN & Device Management.
 
 ## How it works
 
