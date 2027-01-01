@@ -2,7 +2,6 @@ package store
 
 import (
 	"errors"
-	"fmt"
 	"io"
 	"io/fs"
 	"sort"
@@ -79,9 +78,9 @@ func (s *Store) mergeKinds(l, r *Entry, ready bool) bool {
 		case !it.is(l.Local) || !l.Have():
 			return false
 		case r.replaces(l):
-			err = s.trashFile(l.Path, l.Hash)
+			err = s.trashFile(l.Path, l.Hash, l.Local)
 		default:
-			err = s.setAside(l.Path, l.Hash, l.Origin, l.By, l.AddedAt, l.Ver)
+			err = s.setAside(l.Path, l.Local, l.Origin, l.By, l.AddedAt, l.Ver)
 		}
 		if err != nil {
 			return false
@@ -112,7 +111,7 @@ func (s *Store) mergeOne(l, r *Entry) bool {
 		if onDisk {
 			if l.Dir {
 				s.removeDir(l.Path)
-			} else if err := s.trashFile(l.Path, l.Local.Hash); err != nil {
+			} else if err := s.trashFile(l.Path, l.Local.Hash, l.Local); err != nil {
 				return false
 			}
 		}
@@ -124,7 +123,7 @@ func (s *Store) mergeOne(l, r *Entry) bool {
 		return true
 	}
 	if !l.Deleted && !known && onDisk && l.Have() {
-		if err := s.setAside(l.Path, l.Hash, l.Origin, l.By, l.AddedAt, l.Ver); err != nil {
+		if err := s.setAside(l.Path, l.Local, l.Origin, l.By, l.AddedAt, l.Ver); err != nil {
 			return false
 		}
 		s.put(r)
@@ -151,7 +150,7 @@ func (s *Store) removeDir(p string) {
 	}
 	// 共有していない隠しファイルだけが残ると、フォルダが消えずに一覧へ戻ってくる。
 	// 利用者には見えていない中身なので、すぐには消さず、ゴミ箱と同じ期間だけ取っておく。
-	s.root.Rename(p, fmt.Sprintf("%s/%s%d-%s", TrashDir, LeftPrefix, NowMs(), ids.New(6)))
+	s.root.Rename(p, aside())
 }
 
 const LeftPrefix = "left-"
@@ -223,11 +222,14 @@ func (s *Store) Place(want Entry, r io.Reader) error {
 	if e == nil || e.Deleted || e.Hash != hash {
 		return nil
 	}
+	var was *Local
 	if it, err := s.stat(e.Path); err == nil && !it.is(e.Local) {
 		return ErrLocalFirst
-	} else if err == nil && s.inTrash(e.Local.Hash) {
+	} else if err == nil && !s.inTrash(e.Local.Hash) {
+		was = e.Local
+	} else if err == nil {
 		// 置き換えられた古い中身は、この PC のゴミ箱にも残す。
-		if err := s.trashFile(e.Path, e.Local.Hash); err != nil {
+		if err := s.trashFile(e.Path, e.Local.Hash, e.Local); err != nil {
 			return err
 		}
 		for _, o := range s.m {
@@ -238,7 +240,7 @@ func (s *Store) Place(want Entry, r io.Reader) error {
 			}
 		}
 	}
-	if err := s.commitTmp(tmp, e.Path, e.Mtime); err != nil {
+	if err := s.replace(tmp, e.Path, e.Mtime, was); err != nil {
 		return err
 	}
 	it, err := s.stat(e.Path)

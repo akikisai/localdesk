@@ -11,6 +11,7 @@ import (
 	"sort"
 	"time"
 
+	"localdesk/internal/ids"
 	"localdesk/internal/names"
 )
 
@@ -47,8 +48,75 @@ func (s *Store) hashFile(p string) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
-func (s *Store) trashFile(p, hash string) error {
-	err := s.root.Rename(p, TrashDir+"/"+hash)
+// aside は、動かす途中のファイルを置く名前を返す。途中で電源が切れても、ゴミ箱と同じ期間は残る。
+func aside() string { return fmt.Sprintf("%s/%s%d-%s", TrashDir, LeftPrefix, NowMs(), ids.New(6)) }
+
+// take は、p を to へ動かす。was は、動かす直前に確かめた中身を表す。
+// 確かめてから動かすまでの間にほかのアプリが保存していたら、その中身を元に戻して ErrLocalFirst を返す。
+func (s *Store) take(p, to string, was *Local) error {
+	if s.onMove != nil {
+		s.onMove(p)
+	}
+	tmp := aside()
+	if err := s.root.Rename(p, tmp); err != nil {
+		return err
+	}
+	if it, err := s.stat(tmp); err == nil && !it.is(was) {
+		if err := s.putBack(tmp, p); err != nil {
+			return err
+		}
+		return ErrLocalFirst
+	}
+	if err := s.root.Rename(tmp, to); err != nil {
+		s.putBack(tmp, p)
+		return err
+	}
+	return nil
+}
+
+// putBack は、tmp を p へ戻す。p がふさがっていれば番号を付ける。次の Scan が取り込む。
+func (s *Store) putBack(tmp, p string) error {
+	to := p
+	for i := 2; i < 1000; i++ {
+		if _, err := s.root.Lstat(to); errors.Is(err, fs.ErrNotExist) {
+			return s.root.Rename(tmp, to)
+		}
+		to = names.Numbered(p, i)
+	}
+	return ErrExists
+}
+
+// replace は、p を tmp の中身に置き換える。was は、直前に確かめた今の中身で、無ければ nil を渡す。
+// 置き換える間にほかのアプリが保存していたら、その中身を番号付きの名前で残す。
+func (s *Store) replace(tmp, p string, mtime int64, was *Local) error {
+	old := ""
+	if was != nil {
+		// 名前をもう 1 つ付けておけば、置き換えたあとでも前の中身を確かめられる。できない種類のディスクでは省く。
+		if old = aside(); s.root.Link(p, old) != nil {
+			old = ""
+		}
+	}
+	if s.onMove != nil {
+		s.onMove(p)
+	}
+	if err := s.commitTmp(tmp, p, mtime); err != nil {
+		if old != "" {
+			s.root.Remove(old)
+		}
+		return err
+	}
+	if old == "" {
+		return nil
+	}
+	if it, err := s.stat(old); err == nil && !it.is(was) {
+		return s.putBack(old, p)
+	}
+	s.root.Remove(old)
+	return nil
+}
+
+func (s *Store) trashFile(p, hash string, was *Local) error {
+	err := s.take(p, TrashDir+"/"+hash, was)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
@@ -176,7 +244,9 @@ func (s *Store) adopt(it diskItem, hash string, missing map[string]bool) {
 			return
 		}
 		if !e.Have() {
-			s.setAside(it.path, hash, s.self(), s.self(), NowMs(), nextVer(nil))
+			if s.setAside(it.path, local, s.self(), s.self(), NowMs(), nextVer(nil)) != nil {
+				return
+			}
 			if e.Local != nil {
 				n := *e
 				n.Local = nil
@@ -211,7 +281,8 @@ func (s *Store) adopt(it diskItem, hash string, missing map[string]bool) {
 
 // setAside は、別々に変更された 2 つのうち片方を、別の名前で残す。
 // どの PC で行っても同じ名前になるので、残した側が二重に増えない。
-func (s *Store) setAside(diskPath, hash string, origin, by Origin, addedAt, ver int64) error {
+func (s *Store) setAside(diskPath string, was *Local, origin, by Origin, addedAt, ver int64) error {
+	hash := was.Hash
 	base := names.Compose(diskPath)
 	for i := 1; i < 100; i++ {
 		p := names.WithSuffix(base, fmt.Sprintf(" (%s)", names.Clean(by.Name)))
@@ -224,7 +295,7 @@ func (s *Store) setAside(diskPath, hash string, origin, by Origin, addedAt, ver 
 		if _, err := s.root.Lstat(p); err == nil {
 			continue
 		}
-		if err := s.root.Rename(diskPath, p); err != nil {
+		if err := s.take(diskPath, p, was); err != nil {
 			return err
 		}
 		it, err := s.stat(p)
@@ -279,7 +350,7 @@ func (s *Store) retire(e *Entry, by Origin) error {
 		if !it.is(e.Local) {
 			return ErrStale
 		}
-		if err := s.trashFile(e.Path, e.Local.Hash); err != nil {
+		if err := s.trashFile(e.Path, e.Local.Hash, e.Local); err != nil {
 			return err
 		}
 	}

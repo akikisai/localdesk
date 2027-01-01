@@ -101,6 +101,7 @@ type Store struct {
 	root    *os.Root
 	self    func() Origin
 	onDirty func()
+	onMove  func(p string) // テストで、ファイルを動かす直前に割り込むため
 	m       map[string]*Entry
 	seq     int64
 	prev    map[string]diskItem

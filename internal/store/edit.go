@@ -200,10 +200,13 @@ func (s *Store) Write(p, base string, body []byte, by Origin) (string, error) {
 		return "", ErrStale
 	}
 	// 別のアプリが保存した直後で、まだ取り込んでいない変更も上書きしない。
+	var was *Local
 	if it, err := s.stat(e.Path); err == nil && !it.is(e.Local) {
 		return "", ErrStale
+	} else if err == nil {
+		was = e.Local
 	}
-	if err := s.commitTmp(tmp, e.Path, NowMs()); err != nil {
+	if err := s.replace(tmp, e.Path, NowMs(), was); err != nil {
 		return "", err
 	}
 	it, err := s.stat(e.Path)
@@ -355,7 +358,7 @@ func (s *Store) Delete(paths []string, by Origin) error {
 					}
 					n.Hist, n.Hash, n.Size, n.Mtime = histOf(e), h, it.size, it.mtime
 				}
-				if err := s.trashFile(e.Path, h); err != nil {
+				if err := s.trashFile(e.Path, h, &Local{Hash: h, Size: it.size, Mtime: it.mtime}); err != nil {
 					return fmt.Errorf("「%s」を削除できません。ほかのアプリで開いていないか確認してください", path.Base(e.Path))
 				}
 			}
