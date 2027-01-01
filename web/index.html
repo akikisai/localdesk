@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="LocalDesk">
+<link rel="apple-touch-icon" href="/web/icon.png">
+<link rel="icon" href="/web/icon.png">
+<link rel="stylesheet" href="/web/app.css">
+<title>LocalDesk</title>
+</head>
+<body>
+<aside id="side">
+  <div class="brand"><img src="/web/icon.png" alt="" width="34" height="34"><div><b>LocalDesk</b><span id="hostline"></span></div></div>
+  <nav id="nav"></nav>
+  <h2>デバイス</h2>
+  <div id="devices"></div>
+  <div class="sidefoot" id="sidefoot"></div>
+</aside>
+<div id="shade"></div>
+<main>
+  <div id="top"><button class="icon" id="menu" aria-label="メニューを開く"></button><div id="tabs"></div></div>
+  <div id="notice"></div>
+  <div id="browse">
+  <header>
+    <div id="move"></div>
+    <div id="crumb"></div>
+    <label class="search"><span id="searchicon"></span><input id="q" type="search" placeholder="ファイルを検索" autocomplete="off"></label>
+    <div class="tools" id="tools"></div>
+  </header>
+  <div id="bar"></div>
+  <section id="content"></section>
+  <div id="status" class="status"></div>
+  </div>
+  <div id="doc" hidden></div>
+</main>
+<div id="selbar" hidden></div>
+<button id="fab" aria-label="アップロード"></button>
+<div id="uploads" hidden></div>
+<div id="drop" hidden><div><b>ドロップして共有</b><span id="dropdir"></span></div></div>
+<div id="viewer" hidden></div>
+<dialog id="dlg"></dialog>
+<div id="toast" role="status"></div>
+<input id="pick" type="file" multiple hidden>
+<script src="/web/app.js" type="module"></script>
+</body>
+</html>
