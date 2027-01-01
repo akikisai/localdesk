@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="icon1024.png" width="128" alt="LocalDesk">
+<img src="assets/icon.png" width="128" alt="LocalDesk">
 
 <h1>LocalDesk</h1>
 
@@ -126,7 +126,21 @@ Go の標準ライブラリと、Mac の窓だけ Swift で作っている。
 [mise](https://mise.jdx.dev/) と Xcode のコマンドラインツールを使い、次のコマンドで `dist/` に配布物ができる。
 
 ```bash
-./build.sh
+./scripts/build.sh
+```
+
+フォルダの構成は次のとおり。
+
+```text
+cmd/localdesk/      本体の起動
+internal/           ファイル名、QR コード、証明書、OS ごとの違いなど、役割ごとのパッケージ
+    store/          共有フォルダの中身と記録、併合、ゴミ箱
+    server/         PC どうしの同期と、画面や iPhone に見せる HTTP
+web/                画面（HTML、CSS、JavaScript）と 3 言語の文
+packaging/mac/      Mac の窓（Swift）とアプリの情報
+assets/             アプリのアイコン
+scripts/            組み立てと公開
+docs/               使い方と画像
 ```
 
 テストは次のコマンドで流す。
@@ -138,5 +152,5 @@ mise exec go@1.27.3 -- go test -race ./...
 新しい版は、commit したあとで版を指定して公開する。
 
 ```bash
-./release.sh 1.0.1
+./scripts/release.sh 1.0.1
 ```

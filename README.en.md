@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="icon1024.png" width="128" alt="LocalDesk">
+<img src="assets/icon.png" width="128" alt="LocalDesk">
 
 <h1>LocalDesk</h1>
 
@@ -126,7 +126,21 @@ LocalDesk is written in Go with the standard library only, plus a small Swift wi
 You need [mise](https://mise.jdx.dev/) and the Xcode command line tools. This builds everything into `dist/`:
 
 ```bash
-./build.sh
+./scripts/build.sh
+```
+
+The repository is laid out like this:
+
+```text
+cmd/localdesk/      starts the app
+internal/           one package per job: file names, QR codes, certificates, OS differences and so on
+    store/          contents and records of the shared folder, merging, Trash
+    server/         sync between PCs, and the HTTP served to the screen and the iPhone
+web/                the screens (HTML, CSS, JavaScript) in three languages
+packaging/mac/      the Mac window (Swift) and app details
+assets/             app icon
+scripts/            build and release
+docs/               guides and pictures
 ```
 
 Run the tests:
@@ -138,5 +152,5 @@ mise exec go@1.27.3 -- go test -race ./...
 Publish a new version after committing:
 
 ```bash
-./release.sh 1.0.1
+./scripts/release.sh 1.0.1
 ```

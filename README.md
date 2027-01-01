@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="icon1024.png" width="128" alt="LocalDesk">
+<img src="assets/icon.png" width="128" alt="LocalDesk">
 
 <h1>LocalDesk</h1>
 
@@ -126,7 +126,21 @@ Windows 版仍在实机测试中。
 需要 [mise](https://mise.jdx.dev/) 和 Xcode 命令行工具，运行下面的命令后，安装包会生成在 `dist/`。
 
 ```bash
-./build.sh
+./scripts/build.sh
+```
+
+目录结构如下。
+
+```text
+cmd/localdesk/      程序的启动
+internal/           文件名的整理、二维码、证书、各系统的差异等，按功能划分的包
+    store/          共享文件夹的内容与记录、合并、废纸篓
+    server/         电脑之间的同步，以及提供给界面和 iPhone 的 HTTP
+web/                网页界面（HTML、CSS、JavaScript）与三种语言的文字
+packaging/mac/      Mac 窗口（Swift）和应用信息
+assets/             应用图标
+scripts/            生成发布文件、发布新版本
+docs/               使用说明和图片
 ```
 
 运行测试：
@@ -138,5 +152,5 @@ mise exec go@1.27.3 -- go test -race ./...
 提交后，指定版本号发布新版：
 
 ```bash
-./release.sh 1.0.1
+./scripts/release.sh 1.0.1
 ```
