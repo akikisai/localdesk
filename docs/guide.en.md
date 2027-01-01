@@ -104,7 +104,7 @@ Change it in "Settings" on a PC, or with "Language" in the menu on the iPhone. E
 ## The tour
 
 The first time you open LocalDesk, a tour dims the screen and points out one part at a time.
-Press Esc or "Skip" to end it, and open it again from "How to use" on the left.
+Press Esc or "Skip" to end it, and open it again from "How to use" on the left, or from "Show the tour again" in "Settings" on a PC.
 
 ## Good to know
 
