@@ -1,0 +1,122 @@
+<div align="center">
+
+<img src="icon1024.png" width="128" alt="LocalDesk">
+
+<h1>LocalDesk</h1>
+
+<p><b>Share one folder between your Mac, Windows PC and iPhone over your own Wi-Fi</b></p>
+
+<p>
+<a href="https://github.com/akikisai/localdesk/releases/latest"><img src="https://img.shields.io/github/v/release/akikisai/localdesk?color=2f5fa8&label=release" alt="release"></a>
+<img src="https://img.shields.io/badge/macOS-12%2B-2c3a55" alt="macOS 12+">
+<img src="https://img.shields.io/badge/Windows-10%2B-2c3a55" alt="Windows 10+">
+<img src="https://img.shields.io/badge/iPhone-Safari%20%7C%20Chrome-2c3a55" alt="iPhone: Safari, Chrome">
+<img src="https://img.shields.io/badge/Go-1.27-4f86d9" alt="Go 1.27">
+</p>
+
+<p><a href="README.md">日本語</a> | <b>English</b> | <a href="README.zh-CN.md">简体中文</a></p>
+
+</div>
+
+![LocalDesk showing the same folder on a PC and an iPhone](docs/images/hero-en.webp)
+
+## What you can do
+
+- Photos and videos: send a batch from your iPhone, or save a batch from your PC into the iPhone Photos app
+- Sync between PCs: drop a file into the folder on one PC and it shows up on the others
+- Documents: open PDF, Word, Excel and more right on the iPhone
+- Notes: edit txt and md files in tabs, and the changes reach your other devices
+- Works like Finder: drag, right-click, copy and paste, or drag a file out to the desktop
+
+<table>
+<tr>
+<td align="center" width="33%"><img src="docs/images/phone-select.webp" width="250" alt="Save in one go"></td>
+<td align="center" width="33%"><img src="docs/images/phone-pdf.webp" width="250" alt="Read documents"></td>
+<td align="center" width="33%"><img src="docs/images/phone-home.webp" width="250" alt="See where it came from"></td>
+</tr>
+<tr>
+<td align="center" valign="top"><b>Save in one go</b><br>Put the selected photos into the Photos app</td>
+<td align="center" valign="top"><b>Read documents</b><br>Open PDF or Excel files without another app</td>
+<td align="center" valign="top"><b>See where it came from</b><br>Every file shows the device that added it</td>
+</tr>
+</table>
+
+![A note open in a tab](docs/images/editor.webp)
+
+The app itself is in Japanese only for now. The guide below gives the Japanese button names next to the English ones.
+
+## Install
+
+Mac, in Terminal:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/akikisai/localdesk/main/install.sh | bash
+```
+
+Windows, in PowerShell or Command Prompt:
+
+```powershell
+powershell -c "irm https://raw.githubusercontent.com/akikisai/localdesk/main/install.ps1 | iex"
+```
+
+This installs the app and starts it. Run the same command again to update.
+The iPhone needs no app. Scan the QR code shown on your PC and add the certificate that encrypts the connection.
+
+1. On the PC, choose a name and a folder
+2. Click "デバイスを追加" (Add device) and link another PC or an iPhone
+3. Check the number shown on the PC to finish
+
+See the [guide](docs/guide.en.md) for the full steps.
+
+## How it works
+
+PCs run the app. The iPhone opens `https://localdesk.local` in a browser.
+Your files live in a normal folder on each PC and stay there even if you remove the app.
+
+![iPhone, Mac and Windows linked inside the same Wi-Fi](docs/images/flow-en.webp)
+
+## Specifications
+
+![What happens when a file is added, changed on two PCs, or deleted](docs/images/rules-en.webp)
+
+| Item | Details |
+|---|---|
+| PCs | macOS 12 or later (Intel and Apple silicon), Windows 10 or later |
+| Phones | iPhone (register in Safari, then use Safari or Chrome) |
+| Folder | `LocalDesk` inside Documents. You can pick another folder |
+| Network | Stays inside your Wi-Fi, encrypted with HTTPS |
+| Access | Only devices that entered the number shown on your PC |
+| Document preview | PDF needs a Mac or Windows PC running. Word, Excel, PowerPoint, Pages, Numbers and Keynote need a Mac running |
+| Sync | Runs while both PCs are on |
+| Trash | Files can be restored from any device for 7 days |
+| App language | Japanese |
+
+The Windows version is still being tested on real hardware.
+
+## Good to know
+
+- The app is not registered with Apple or Microsoft, so you will see a warning if you download the zip from [Releases](https://github.com/akikisai/localdesk/releases) in a browser
+    - Mac: open System Settings, go to Privacy & Security, and click Open Anyway
+    - Windows: click More info, then Run anyway
+- On a work PC, check first that you are allowed to install personal apps
+
+## Development
+
+LocalDesk is written in Go with the standard library only, plus a small Swift window on the Mac.
+You need [mise](https://mise.jdx.dev/) and the Xcode command line tools. This builds everything into `dist/`:
+
+```bash
+./build.sh
+```
+
+Run the tests:
+
+```bash
+mise exec go@1.27.3 -- go test -race ./...
+```
+
+Publish a new version after committing:
+
+```bash
+./release.sh 1.0.1
+```

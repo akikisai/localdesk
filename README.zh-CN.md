@@ -1,0 +1,122 @@
+<div align="center">
+
+<img src="icon1024.png" width="128" alt="LocalDesk">
+
+<h1>LocalDesk</h1>
+
+<p><b>在同一个 Wi-Fi 下，让 Mac、Windows 和 iPhone 共用一个文件夹</b></p>
+
+<p>
+<a href="https://github.com/akikisai/localdesk/releases/latest"><img src="https://img.shields.io/github/v/release/akikisai/localdesk?color=2f5fa8&label=release" alt="release"></a>
+<img src="https://img.shields.io/badge/macOS-12%2B-2c3a55" alt="macOS 12+">
+<img src="https://img.shields.io/badge/Windows-10%2B-2c3a55" alt="Windows 10+">
+<img src="https://img.shields.io/badge/iPhone-Safari%20%7C%20Chrome-2c3a55" alt="iPhone: Safari, Chrome">
+<img src="https://img.shields.io/badge/Go-1.27-4f86d9" alt="Go 1.27">
+</p>
+
+<p><a href="README.md">日本語</a> | <a href="README.en.md">English</a> | <b>简体中文</b></p>
+
+</div>
+
+![电脑和 iPhone 打开同一个文件夹的 LocalDesk 界面](docs/images/hero-zh.webp)
+
+## 能做什么
+
+- 照片和视频：在 iPhone 上多选后一次发送，也能把电脑里的照片一次存进 iPhone 的“照片”
+- 电脑之间同步：文件放进一台电脑的文件夹，其他电脑会自动收到
+- 查看文档：在 iPhone 上直接打开 PDF、Word、Excel 等文件
+- 编辑笔记：用标签页打开 txt 和 md，写完后其他设备也会更新
+- 操作和访达一样：支持拖动、右键、复制粘贴，也能直接拖到桌面
+
+<table>
+<tr>
+<td align="center" width="33%"><img src="docs/images/phone-select.webp" width="250" alt="一次保存多张"></td>
+<td align="center" width="33%"><img src="docs/images/phone-pdf.webp" width="250" alt="直接查看文档"></td>
+<td align="center" width="33%"><img src="docs/images/phone-home.webp" width="250" alt="知道文件从哪来"></td>
+</tr>
+<tr>
+<td align="center" valign="top"><b>一次保存多张</b><br>把选中的照片存进“照片”App</td>
+<td align="center" valign="top"><b>直接查看文档</b><br>直接打开 PDF 和 Excel</td>
+<td align="center" valign="top"><b>知道文件从哪来</b><br>每个文件都显示是哪台设备添加的</td>
+</tr>
+</table>
+
+![用标签页打开笔记的界面](docs/images/editor.webp)
+
+目前应用界面只有日语。下面的使用说明会同时写出日语按钮名和中文意思。
+
+## 安装
+
+Mac 在“终端”里运行：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/akikisai/localdesk/main/install.sh | bash
+```
+
+Windows 在 PowerShell 或命令提示符里运行：
+
+```powershell
+powershell -c "irm https://raw.githubusercontent.com/akikisai/localdesk/main/install.ps1 | iex"
+```
+
+运行后会自动安装并启动。再运行一次同样的命令，就会更新到最新版。
+iPhone 不需要安装 App，用相机扫描电脑上显示的二维码，再添加用于加密通信的证书即可。
+
+1. 在电脑上设置名称和保存文件夹
+2. 点击“デバイスを追加”（添加设备），连接另一台电脑或 iPhone
+3. 核对电脑上显示的数字，完成登记
+
+详细步骤请看[使用说明](docs/guide.zh-CN.md)。
+
+## 工作方式
+
+电脑上安装应用，iPhone 用浏览器打开 `https://localdesk.local`。
+文件就放在每台电脑的普通文件夹里，删除应用后文件仍然保留。
+
+![iPhone、Mac、Windows 在同一个 Wi-Fi 内连接的示意图](docs/images/flow-zh.webp)
+
+## 规格
+
+![添加文件、两台电脑分别修改、删除文件时的处理方式](docs/images/rules-zh.webp)
+
+| 项目 | 内容 |
+|---|---|
+| 电脑 | macOS 12 及以上（Intel、Apple 芯片），Windows 10 及以上 |
+| 手机 | iPhone（用 Safari 登记，之后也可以用 Chrome） |
+| 保存位置 | “文稿”（Windows 为“文档”）里的 `LocalDesk`，可以改成其他文件夹 |
+| 通信 | 只在同一个 Wi-Fi 内进行，用 HTTPS 加密 |
+| 登记 | 只有输入了电脑上所显示数字的设备才能使用 |
+| 文档预览 | PDF 需要 Mac 或 Windows 正在运行；Word、Excel、PowerPoint、Pages、Numbers、Keynote 需要 Mac 正在运行 |
+| 同步时间 | 两台电脑都开着的时候 |
+| 回收站 | 7 天内可以在任何设备上恢复 |
+| 界面语言 | 日语 |
+
+Windows 版仍在实机测试中。
+
+## 注意事项
+
+- 应用没有在 Apple 和 Microsoft 登记开发者，用浏览器从 [Releases](https://github.com/akikisai/localdesk/releases) 下载 zip 再打开时会出现警告
+    - Mac：在“系统设置”的“隐私与安全性”里点击“仍要打开”
+    - Windows：点击“更多信息”，再选择“仍要运行”
+- 在公司电脑上安装前，请先确认是否允许安装个人应用
+
+## 开发
+
+主体用 Go 标准库编写，Mac 的窗口部分用 Swift。
+需要 [mise](https://mise.jdx.dev/) 和 Xcode 命令行工具，运行下面的命令后，安装包会生成在 `dist/`。
+
+```bash
+./build.sh
+```
+
+运行测试：
+
+```bash
+mise exec go@1.27.3 -- go test -race ./...
+```
+
+提交后，指定版本号发布新版：
+
+```bash
+./release.sh 1.0.1
+```
