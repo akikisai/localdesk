@@ -296,7 +296,7 @@ const WORDS = {
   'あとは相手の画面だけです': ['One more step on the other screen', '只差对方屏幕上的一步'],
   '「{0}」の画面で「番号は同じです」を押してください。': ['Click “Numbers match” on “{0}”.', '请在“{0}”的屏幕上点击“数字相同”。'],
   '「{0}」と同じ Desk になりました': ['You’re now on the same Desk as “{0}”', '已与“{0}”使用同一个 Desk'],
-  '「{0}」の登録を解除します。この PC が次に起動すると、再び一覧に表示されます。完全に解除するには、その PC の設定で「Desk から退出」を選択してください。': ['“{0}” will be removed. It reappears the next time that computer starts. To remove it for good, choose “Leave this Desk” in the settings on that computer.', '将移除“{0}”。该电脑下次启动时会重新显示在列表中。如需彻底移除，请在那台电脑的设置中选择“退出此 Desk”。'],
+  '「{0}」の登録を解除し、この Desk のすべてのデバイスの一覧から消します。この PC が次に起動すると、再び一覧に表示されます。完全に解除するには、その PC の設定で「Desk から退出」を選択してください。': ['“{0}” will be removed from the list on every device on this Desk. It reappears the next time that computer starts. To remove it for good, choose “Leave this Desk” in the settings on that computer.', '将从此 Desk 所有设备的列表中移除“{0}”。该电脑下次启动时会重新显示在列表中。如需彻底移除，请在那台电脑的设置中选择“退出此 Desk”。'],
   'Desk から退出': ['Leave this Desk', '退出此 Desk'],
   '退出': ['Leave', '退出'],
   'Desk から退出しました': ['You left the Desk', '已退出 Desk'],

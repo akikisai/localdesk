@@ -34,6 +34,8 @@ type indexReply struct {
 	Clients  []*Client     `json:"clients"`
 	Online   []string      `json:"online"`
 	Peers    []Peer        `json:"peers"`
+	Members  []*Peer       `json:"members,omitempty"`
+	Around   []string      `json:"around,omitempty"`
 }
 
 // stay は、ほかの場所への転送を断る。鍵を付けた通信を、知らない相手へ送らないため。
@@ -70,8 +72,9 @@ func (n *Node) peerDo(ctx context.Context, p Peer, method, path string, body any
 	for k, v := range hdr {
 		req.Header[k] = v
 	}
-	req.Header.Set("X-LocalDesk-Key", secret)
-	req.Header.Set("X-LocalDesk-From", n.self().ID)
+	n.mu.Lock()
+	setFrom(req, secret, n.cfg.ID, n.httpsPort)
+	n.mu.Unlock()
 	return c.Do(req)
 }
 
@@ -85,20 +88,6 @@ func (n *Node) peerList(aliveOnly bool) []Peer {
 		}
 	}
 	return out
-}
-
-// forgetOld は、id の PC がアプリを入れ直す前に使っていた登録を外し、外したかを返す。n.mu を持った状態で呼ぶ。
-// いま動いているものは、目印が同じでも別に使われているので外さない。
-func (n *Node) forgetOld(id, machine string) bool {
-	gone := false
-	for old, p := range n.cfg.Peers {
-		if machine != "" && old != id && p.Machine == machine && !n.aliveLocked(old) {
-			delete(n.cfg.Peers, old)
-			delete(n.peers, old)
-			gone = true
-		}
-	}
-	return gone
 }
 
 func (n *Node) syncLoop() {
@@ -207,30 +196,17 @@ func (n *Node) pullLocked(p Peer, ps *peerState) {
 	if merged {
 		ps.epoch, ps.seq = rep.Epoch, rep.Seq
 	}
-	diff := !was || len(rep.Entries) > 0 || fmt.Sprint(ps.online) != fmt.Sprint(rep.Online)
-	ps.online = rep.Online
-	// 自動検出が届かない Wi-Fi でも、直接つないでいない PC と同期できるようにする。
-	for _, o := range rep.Peers {
-		if o.Machine != "" && o.Machine == n.opt.Machine {
-			continue // この PC が入れ直す前の登録。ほかの PC には、しばらく起動中に見えている。
-		}
-		if o.ID != "" && o.ID != n.cfg.ID && n.cfg.Peers[o.ID] == nil && n.cfg.Peers[p.ID] != nil {
-			n.cfg.Peers[o.ID] = &o
-			delete(n.found, o.ID)
-			n.save()
-			diff = true
-		}
-	}
-	if c := n.cfg.Peers[p.ID]; c != nil && (c.Name != rep.Name || c.AutoCopy != rep.AutoCopy || c.Kind != rep.Kind || c.Machine != rep.Machine) {
-		c.Name, c.AutoCopy, c.Kind, c.Machine = rep.Name, rep.AutoCopy, rep.Kind, rep.Machine
-		n.save()
-		diff = true
-	}
-	if n.forgetOld(rep.ID, rep.Machine) {
+	diff := !was || len(rep.Entries) > 0 || fmt.Sprint(ps.online, ps.around) != fmt.Sprint(rep.Online, rep.Around)
+	ps.online, ps.around = rep.Online, rep.Around
+	moved, outdated := n.pulledMembers(p, &rep)
+	if moved {
 		n.save()
 		diff = true
 	}
 	n.mu.Unlock()
+	if outdated {
+		n.tellSelf(p)
+	}
 	if diff {
 		n.hub.notify()
 	}
@@ -414,6 +390,7 @@ func (n *Node) peerRoutes(mux *http.ServeMux) {
 				http.Error(w, "forbidden", http.StatusForbidden)
 				return
 			}
+			n.heardFrom(r)
 			h(w, r)
 		}
 	}
@@ -429,14 +406,16 @@ func (n *Node) peerRoutes(mux *http.ServeMux) {
 		}
 		rep := indexReply{Epoch: n.epoch, Started: n.started, Clients: n.clientList(), Online: n.hub.online()}
 		rep.Entries, rep.Seq = st.Since(since)
-		// 起動中の PC だけを教える。一覧から外した PC を、ほかの PC が復活させないため。
+		// 起動中の PC だけを教える。1.3.1 までの PC は、ここにある PC を無条件に登録する。
 		rep.Peers = n.peerList(true)
 		n.mu.Lock()
 		rep.ID, rep.Name, rep.Kind, rep.AutoCopy = n.cfg.ID, n.cfg.Name, kindOfPC(), n.cfg.AutoCopy
 		rep.Machine = n.opt.Machine
+		rep.Members, rep.Around = n.memberList(), n.around()
 		n.mu.Unlock()
 		writeJSON(w, rep)
 	}))
+	mux.HandleFunc("POST /peer/members", auth(n.heardMembers))
 	mux.HandleFunc("POST /peer/poke", auth(func(w http.ResponseWriter, r *http.Request) {
 		from := r.Header.Get("X-LocalDesk-From")
 		for _, p := range n.peerList(false) {

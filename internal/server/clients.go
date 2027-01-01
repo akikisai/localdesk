@@ -1,8 +1,10 @@
 package server
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"net/http"
@@ -61,8 +63,8 @@ func (n *Node) editClient(id string, f func(*Client)) {
 	n.cfg.Clients[id] = &c
 }
 
-// unify は、同じ機器で名前と種類も同じ登録を、いちばん古い登録にまとめる。n.mu を持った状態で呼ぶ。
-func (n *Node) unify(seen, name, kind string) {
+// unify は、同じ機器で名前と種類も同じ登録を、いちばん古い登録にまとめ、まとめたかを返す。n.mu を持った状態で呼ぶ。
+func (n *Node) unify(seen, name, kind string) bool {
 	var same []*Client
 	for _, c := range n.cfg.Clients {
 		if !c.Revoked && c.Main == "" && c.Seen == seen && c.Name == name && c.Kind == kind {
@@ -70,7 +72,7 @@ func (n *Node) unify(seen, name, kind string) {
 		}
 	}
 	if len(same) < 2 {
-		return
+		return false
 	}
 	slices.SortFunc(same, func(a, b *Client) int {
 		if a.AddedAt != b.AddedAt {
@@ -85,6 +87,7 @@ func (n *Node) unify(seen, name, kind string) {
 			}
 		}
 	}
+	return true
 }
 
 // mainOf は、まとめた先の登録を返す。n.mu を持った状態で呼ぶ。
@@ -160,6 +163,24 @@ func (n *Node) addClient(name, kind string) (Client, string, error) {
 	return *c, tok, err
 }
 
+// joinClient は、同じ端末の 2 つの記録を 1 つにする。どちらの PC で行っても同じ結果になる。
+// 別の PC で名前などが後から変わっても、登録の解除とまとめた先は消さない。
+func joinClient(a, b *Client) *Client {
+	text := func(c *Client) string { t, _ := json.Marshal(c); return string(t) }
+	if b.Ver > a.Ver || (b.Ver == a.Ver && text(b) > text(a)) {
+		a, b = b, a
+	}
+	c := *a
+	c.Revoked = a.Revoked || b.Revoked
+	if c.Main == "" {
+		c.Main = b.Main
+	}
+	if c != *a {
+		c.Ver++ // 1.3.1 までの PC は版が上がった記録しか取り込まないので、足したことが届くように上げる。
+	}
+	return &c
+}
+
 func (n *Node) mergeClients(in []*Client) {
 	n.mu.Lock()
 	diff := false
@@ -167,16 +188,21 @@ func (n *Node) mergeClients(in []*Client) {
 		if c == nil || c.ID == "" {
 			continue
 		}
-		if o := n.cfg.Clients[c.ID]; o == nil || c.Ver > o.Ver {
-			// 別の PC で名前などが後から変わっても、登録の解除とまとめた先は消さない。
-			if o != nil {
-				c.Revoked = c.Revoked || o.Revoked
-				if c.Main == "" {
-					c.Main = o.Main
-				}
+		if o := n.cfg.Clients[c.ID]; o != nil {
+			if c = joinClient(c, o); *c == *o {
+				continue
 			}
-			n.cfg.Clients[c.ID] = c
-			diff = true
+		}
+		n.cfg.Clients[c.ID] = c
+		diff = true
+	}
+	// 同じ機器が別々の PC で登録していたら、両方の記録がそろったここでまとめる。
+	for _, c := range in {
+		if c == nil || n.cfg.Clients[c.ID] == nil {
+			continue
+		}
+		if c = n.cfg.Clients[c.ID]; c.Seen != "" && !c.Revoked && c.Main == "" {
+			diff = n.unify(c.Seen, c.Name, c.Kind) || diff
 		}
 	}
 	if diff {
@@ -196,6 +222,6 @@ func (n *Node) clientList() []*Client {
 		cp := *c
 		out[i] = &cp
 	}
-	slices.SortFunc(out, func(a, b *Client) int { return int(a.AddedAt - b.AddedAt) })
+	slices.SortFunc(out, func(a, b *Client) int { return cmp.Or(cmp.Compare(a.AddedAt, b.AddedAt), strings.Compare(a.ID, b.ID)) })
 	return out
 }

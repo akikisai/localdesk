@@ -113,16 +113,21 @@ func (n *Node) state(s session) map[string]any {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	self := n.selfLocked()
-	devs := []deviceView{{self.ID, self.Name, self.Kind, true, true, true, n.cfg.AutoCopy}}
-	known := map[string]store.Origin{self.ID: self}
-	peers := slices.SortedFunc(maps.Values(n.cfg.Peers), func(a, b *Peer) int { return strings.Compare(a.Name+a.ID, b.Name+b.ID) })
-	for _, p := range peers {
-		up := n.aliveLocked(p.ID)
-		devs = append(devs, deviceView{p.ID, p.Name, p.Kind, true, false, up, p.AutoCopy})
+	devs := []deviceView{}
+	known := map[string]store.Origin{}
+	peers := slices.SortedFunc(maps.Values(n.cfg.Peers), byNameAndID)
+	// 並びと色がどの PC でも同じになるよう、この PC も決まった順の中に置く。
+	for _, p := range slices.SortedFunc(slices.Values(append(slices.Clone(peers), n.selfPeer())), byNameAndID) {
+		me := p.ID == self.ID
+		devs = append(devs, deviceView{p.ID, p.Name, p.Kind, true, me, me || n.upLocked(p.ID), p.AutoCopy})
 		known[p.ID] = store.Origin{ID: p.ID, Name: p.Name, Kind: p.Kind}
-		if up {
-			online = append(online, n.peers[p.ID].online...)
+		if n.aliveLocked(p.ID) {
+			online = append(append(online, n.peers[p.ID].online...), n.peers[p.ID].around...)
 		}
+	}
+	for _, p := range n.cfg.Gone {
+		h := n.heir(p)
+		known[p.ID] = store.Origin{ID: h.ID, Name: h.Name, Kind: h.Kind}
 	}
 	for _, c := range clients {
 		m := n.mainOf(c)

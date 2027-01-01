@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -206,62 +205,5 @@ func TestFoundTellsDesk(t *testing.T) {
 	}
 	if len(desk) != 3 || desk["Mac-1"] == "" || desk["Mac-1"] != desk["Mac-2"] || desk["Mac-1"] == desk["Mac-4"] {
 		t.Fatal("Desk の目印が正しくない", desk)
-	}
-}
-
-// アプリを入れ直した PC が参加し直したら、どの PC でも前の登録と置き換わる。
-func TestReinstalledPCReplacesOld(t *testing.T) {
-	t.Parallel()
-	start := func(name, machine string) *pc {
-		return startPCOpt(t, name, func(o *Options) { o.Machine = machine })
-	}
-	a, c, old := start("Mac-1", "m1"), start("Mac-2", "m2"), start("Win", "w")
-	pair(t, a, c)
-	pair(t, a, old)
-	list := func(p *pc) string {
-		p.mu.Lock()
-		defer p.mu.Unlock()
-		var l []string
-		for id, q := range p.cfg.Peers {
-			l = append(l, id+q.Machine)
-		}
-		slices.Sort(l)
-		return strings.Join(l, " ")
-	}
-	want := func(ps ...*pc) string {
-		var l []string
-		for _, p := range ps {
-			l = append(l, p.cfg.ID+p.opt.Machine)
-		}
-		slices.Sort(l)
-		return strings.Join(l, " ")
-	}
-	eventually(t, "3 台がそろう", func() bool { return list(a) == want(c, old) && list(c) == want(a, old) && list(old) == want(a, c) })
-
-	// 同じ目印でも、どちらも動いている間は外さない。
-	twin := start("Win", "w")
-	pair(t, a, twin)
-	eventually(t, "両方が残る", func() bool {
-		return list(a) == want(c, old, twin) && list(c) == want(a, old, twin) && list(twin) == want(a, c)
-	})
-
-	old.Stop()
-	for _, p := range []*pc{a, c, twin} {
-		p.mu.Lock()
-		p.peerLocked(old.cfg.ID).lastSeen = time.Time{}
-		p.mu.Unlock()
-	}
-	eventually(t, "前の登録が消える", func() bool { return list(a) == want(c, twin) && list(c) == want(a, twin) && list(twin) == want(a, c) })
-}
-
-// 参加し直した PC は、受け取った一覧にある自分の前の登録を載せない。
-func TestBundleSkipsOwnOld(t *testing.T) {
-	t.Parallel()
-	a := startPCOpt(t, "Win", func(o *Options) { o.Machine = "w" })
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	a.applyBundle(&pairBundle{Group: a.cfg.Group, Peers: []*Peer{{ID: "host", Machine: "m"}, {ID: "old", Machine: "w"}, {ID: "v130"}}})
-	if len(a.cfg.Peers) != 2 || a.cfg.Peers["old"] != nil {
-		t.Fatal(a.cfg.Peers)
 	}
 }

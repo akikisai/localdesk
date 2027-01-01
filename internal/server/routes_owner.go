@@ -88,6 +88,7 @@ func (n *Node) ownerRoutes(mux *http.ServeMux) {
 			}
 		}
 		n.mu.Lock()
+		was := n.selfPeer().key()
 		if strings.TrimSpace(in.Name) != "" {
 			n.cfg.Name = names.Clean(in.Name)
 			me := n.selfLocked()
@@ -95,6 +96,9 @@ func (n *Node) ownerRoutes(mux *http.ServeMux) {
 		}
 		if in.AutoCopy != nil {
 			n.cfg.AutoCopy = *in.AutoCopy
+		}
+		if n.selfPeer().key() != was {
+			n.touchSelf()
 		}
 		err := n.save()
 		ready := n.cfg.Workspace != ""
@@ -177,8 +181,7 @@ func (n *Node) ownerRoutes(mux *http.ServeMux) {
 			}
 		}
 		if n.cfg.Peers[in.ID] != nil {
-			delete(n.cfg.Peers, in.ID)
-			delete(n.peers, in.ID)
+			n.editMember(in.ID, func(p *Peer) { p.Gone = true })
 		}
 		err := n.save()
 		n.mu.Unlock()

@@ -35,6 +35,10 @@ Safari and Chrome on the same iPhone count as one device, no matter which you li
 iOS does not tell browsers the name of the device, so it starts out as "iPhone".
 You can rename it on the computer under "Settings", "Linked devices".
 
+Every computer on the same Desk shows the same list of devices.
+Rename a device, remove it or leave the Desk on one computer, and the others update too.
+A computer that is turned off catches up the next time it starts.
+
 ## Using it on a computer
 
 It works much like Finder.

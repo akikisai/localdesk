@@ -48,6 +48,10 @@ type Peer struct {
 	AutoCopy bool   `json:"autoCopy"`
 	// Machine は、アプリを入れ直しても変わらない、機械と利用者の目印。1.3.0 までの PC は知らせない。
 	Machine string `json:"machine,omitempty"`
+	// Ver、Gone、Next の意味は members.go にある。Next は、入れ直して代わりに使うようになった登録の番号。
+	Ver  int64  `json:"ver,omitempty"`
+	Gone bool   `json:"gone,omitempty"`
+	Next string `json:"next,omitempty"`
 }
 
 type Config struct {
@@ -59,6 +63,9 @@ type Config struct {
 	Toured     bool               `json:"toured,omitempty"`
 	Group      cert.Group         `json:"group"`
 	Peers      map[string]*Peer   `json:"peers"`
+	Gone       map[string]*Peer   `json:"gone,omitempty"` // 外した PC
+	Ver        int64              `json:"ver,omitempty"`  // この PC の登録の版
+	Machine    string             `json:"machine,omitempty"`
 	Clients    map[string]*Client `json:"clients"`
 	LocalToken string             `json:"localToken"`
 	CertGiven  bool               `json:"certGiven"`
@@ -89,7 +96,8 @@ type peerState struct {
 	epoch    string
 	seq      int64
 	avail    map[string]string // key(path) → この PC が持っている中身のハッシュ
-	online   []string
+	online   []string          // その PC につながっている端末
+	around   []string          // その PC が直接話せている PC と、そこの端末
 	failed   string
 }
 
@@ -199,6 +207,13 @@ func New(opt Options) (*Node, error) {
 	}
 	if n.cfg.Peers == nil {
 		n.cfg.Peers = map[string]*Peer{}
+	}
+	if n.cfg.Gone == nil {
+		n.cfg.Gone = map[string]*Peer{}
+	}
+	if n.cfg.Ver == 0 || n.cfg.Machine != opt.Machine {
+		n.cfg.Machine = opt.Machine
+		n.touchSelf()
 	}
 	if n.cfg.Clients == nil {
 		n.cfg.Clients = map[string]*Client{}

@@ -19,6 +19,7 @@ import (
 	"math/big"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -142,6 +143,7 @@ type pairBundle struct {
 	Group   cert.Group `json:"group"`
 	Peers   []*Peer    `json:"peers"`
 	Clients []*Client  `json:"clients"`
+	Members []*Peer    `json:"members,omitempty"` // 1.3.1 までの PC は読まない
 
 	CertGiven bool `json:"certGiven"`
 }
@@ -274,8 +276,7 @@ func (n *Node) pairRoutes(mux *http.ServeMux) {
 		sealed := n.sealBundle(p.secret, p.id)
 		if !p.delivered {
 			p.delivered = true
-			n.cfg.Peers[p.id] = &Peer{ID: p.id, Name: p.name, Kind: p.kind, Addr: p.addr, AutoCopy: true}
-			delete(n.found, p.id)
+			n.admit(&Peer{ID: p.id, Name: p.name, Kind: p.kind, Addr: p.addr, AutoCopy: true})
 			n.save()
 			n.hub.notify()
 		}
@@ -323,7 +324,8 @@ func (n *Node) members() int {
 // sealBundle は、n.mu を持った状態で呼ぶ。
 func (n *Node) sealBundle(secret []byte, to string) []byte {
 	b := pairBundle{Group: n.cfg.Group, CertGiven: n.cfg.CertGiven}
-	b.Peers = append(b.Peers, &Peer{ID: n.cfg.ID, Name: n.cfg.Name, Kind: kindOfPC(), AutoCopy: n.cfg.AutoCopy, Machine: n.opt.Machine})
+	b.Members = n.memberList()
+	b.Peers = append(b.Peers, n.selfPeer())
 	for _, o := range n.cfg.Peers {
 		if o.ID != to {
 			b.Peers = append(b.Peers, o)
@@ -355,8 +357,8 @@ func openBundle(secret, b []byte, from, addr string) (*pairBundle, error) {
 	if bd.Group.ID == "" {
 		return nil, errors.New("組の情報が無い")
 	}
-	for _, o := range bd.Peers {
-		if o.ID == from {
+	for _, o := range append(slices.Clone(bd.Peers), bd.Members...) {
+		if o != nil && o.ID == from {
 			o.Addr = addr
 		}
 	}
@@ -366,18 +368,17 @@ func openBundle(secret, b []byte, from, addr string) (*pairBundle, error) {
 // applyBundle は、受け取った組に移る。n.mu を持った状態で呼ぶ。
 func (n *Node) applyBundle(b *pairBundle) {
 	n.cfg.Group, n.cfg.CertGiven = b.Group, b.CertGiven
-	n.cfg.Peers = map[string]*Peer{}
-	for _, o := range b.Peers {
-		if o.ID != n.cfg.ID {
-			n.cfg.Peers[o.ID] = o
-			delete(n.found, o.ID)
-		}
+	n.cfg.Peers, n.cfg.Gone = map[string]*Peer{}, map[string]*Peer{}
+	n.peers = map[string]*peerState{}
+	list := b.Members
+	if list == nil {
+		list = b.Peers
 	}
+	n.mergeMembers(list)
 	n.forgetOld(n.cfg.ID, n.opt.Machine)
 	for _, c := range b.Clients {
 		n.cfg.Clients[c.ID] = c
 	}
-	n.peers = map[string]*peerState{}
 	n.cert = nil
 	n.save()
 }
@@ -560,9 +561,8 @@ func (n *Node) finishPair(p *pairOut) {
 	n.mu.Lock()
 	if ok {
 		p.state = "done"
-		n.cfg.Peers[p.hostID] = &Peer{ID: p.hostID, Name: p.name, Kind: p.kind, Addr: p.addr, AutoCopy: true}
+		n.admit(&Peer{ID: p.hostID, Name: p.name, Kind: p.kind, Addr: p.addr, AutoCopy: true})
 		n.peerLocked(p.hostID).lastSeen = time.Now()
-		delete(n.found, p.hostID)
 		n.save()
 	} else {
 		p.state, p.msg = "failed", "相手の PC に届きませんでした。もう一度お試しください"
@@ -577,15 +577,23 @@ func (n *Node) leaveGroup() error {
 	if err != nil {
 		return err
 	}
+	to := n.peerList(false)
+	c, secret := n.peerHTTP()
+	c.Timeout = 5 * time.Second
 	n.mu.Lock()
+	n.touchSelf()
+	bye := n.selfPeer()
+	bye.Gone = true
 	n.cfg.Group = g
-	n.cfg.Peers = map[string]*Peer{}
+	n.cfg.Peers, n.cfg.Gone = map[string]*Peer{}, map[string]*Peer{}
 	n.cfg.Clients = map[string]*Client{}
 	n.cfg.CertGiven = false
 	n.peers = map[string]*peerState{}
 	n.cert = nil
 	err = n.save()
 	n.mu.Unlock()
+	// 残った PC の一覧からも、この PC を外してもらう。
+	tell(c, secret, "", to, bye)
 	n.hub.notify()
 	return err
 }

@@ -246,12 +246,17 @@ func (n *Node) onBeacon(b beacon, ip string) {
 	}
 	delete(n.found, b.ID)
 	p := n.cfg.Peers[b.ID]
-	if p == nil {
-		p = &Peer{ID: b.ID, AutoCopy: true}
-		n.cfg.Peers[b.ID] = p
+	if p == nil && b.Bye {
+		return
 	}
-	if p.Addr != b.addr || p.Name != b.Name || p.Kind != b.Kind {
-		p.Addr, p.Name, p.Kind = b.addr, b.Name, b.Kind
+	if p == nil {
+		// 外したあとでも、起動して知らせてきたなら、まだこの Desk にいる。
+		n.admit(&Peer{ID: b.ID, Name: b.Name, Kind: b.Kind, AutoCopy: true})
+		p = n.cfg.Peers[b.ID]
+	}
+	// 名前の変更は、この直後の同期で届く。
+	if p.Addr != b.addr {
+		p.Addr = b.addr
 		n.save()
 	}
 	st := n.peerLocked(b.ID)
