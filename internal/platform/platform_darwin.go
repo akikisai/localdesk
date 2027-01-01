@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"syscall"
@@ -17,6 +18,16 @@ import (
 )
 
 func HideDir(string) {}
+
+var macUUID = regexp.MustCompile(`"IOPlatformUUID" = "([0-9A-Fa-f-]{36})"`)
+
+func machineID() string {
+	out, _ := exec.Command("/usr/sbin/ioreg", "-rd1", "-c", "IOPlatformExpertDevice").Output()
+	if m := macUUID.FindSubmatch(out); m != nil {
+		return string(m[1])
+	}
+	return ""
+}
 
 // StayAwake は、しばらくの間だけ自動のスリープを止める。続ける間は 30 秒ごとに呼ぶ。
 func StayAwake() {

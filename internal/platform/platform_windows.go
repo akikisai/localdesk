@@ -23,6 +23,25 @@ func quiet(c *exec.Cmd) *exec.Cmd {
 	return c
 }
 
+// regString は、レジストリの文字列を返す。無ければ空を返す。
+func regString(root syscall.Handle, key, name string, view uint32) string {
+	var k syscall.Handle
+	if syscall.RegOpenKeyEx(root, text(key), 0, syscall.KEY_READ|view, &k) != nil {
+		return ""
+	}
+	defer syscall.RegCloseKey(k)
+	var buf [1024]uint16
+	n := uint32(len(buf)*2 - 2)
+	if syscall.RegQueryValueEx(k, text(name), nil, nil, (*byte)(unsafe.Pointer(&buf[0])), &n) != nil {
+		return ""
+	}
+	return syscall.UTF16ToString(buf[:])
+}
+
+func machineID() string {
+	return regString(syscall.HKEY_LOCAL_MACHINE, `SOFTWARE\Microsoft\Cryptography`, "MachineGuid", 0x100)
+}
+
 var execState = syscall.NewLazyDLL("kernel32.dll").NewProc("SetThreadExecutionState")
 
 // StayAwake は、自動のスリープまでの時間を数え直させる。続ける間は 30 秒ごとに呼ぶ。

@@ -46,6 +46,8 @@ type Peer struct {
 	Kind     string `json:"kind"`
 	Addr     string `json:"addr"`
 	AutoCopy bool   `json:"autoCopy"`
+	// Machine は、アプリを入れ直しても変わらない、機械と利用者の目印。1.3.0 までの PC は知らせない。
+	Machine string `json:"machine,omitempty"`
 }
 
 type Config struct {
@@ -77,6 +79,7 @@ type Options struct {
 	Version    string // 空なら更新を確認しない
 	UpdateFrom string // 更新の配布元。空なら公開しているリポジトリ
 	Exe        string
+	Machine    string // Peer.Machine として知らせる値
 }
 
 type peerState struct {

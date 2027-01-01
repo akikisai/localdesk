@@ -323,7 +323,7 @@ func (n *Node) members() int {
 // sealBundle は、n.mu を持った状態で呼ぶ。
 func (n *Node) sealBundle(secret []byte, to string) []byte {
 	b := pairBundle{Group: n.cfg.Group, CertGiven: n.cfg.CertGiven}
-	b.Peers = append(b.Peers, &Peer{ID: n.cfg.ID, Name: n.cfg.Name, Kind: kindOfPC(), AutoCopy: n.cfg.AutoCopy})
+	b.Peers = append(b.Peers, &Peer{ID: n.cfg.ID, Name: n.cfg.Name, Kind: kindOfPC(), AutoCopy: n.cfg.AutoCopy, Machine: n.opt.Machine})
 	for _, o := range n.cfg.Peers {
 		if o.ID != to {
 			b.Peers = append(b.Peers, o)
@@ -373,6 +373,7 @@ func (n *Node) applyBundle(b *pairBundle) {
 			delete(n.found, o.ID)
 		}
 	}
+	n.forgetOld(n.cfg.ID, n.opt.Machine)
 	for _, c := range b.Clients {
 		n.cfg.Clients[c.ID] = c
 	}

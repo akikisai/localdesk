@@ -212,18 +212,11 @@ func browse(uri string) {
 func webViewDLL() (string, error) {
 	const key = `Software\Microsoft\EdgeUpdate\ClientState\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}`
 	for _, root := range []syscall.Handle{syscall.HKEY_LOCAL_MACHINE, syscall.HKEY_CURRENT_USER} {
-		var k syscall.Handle
-		if syscall.RegOpenKeyEx(root, text(key), 0, syscall.KEY_READ|0x200, &k) != nil {
+		dir := regString(root, key, "EBWebView", 0x200)
+		if dir == "" {
 			continue
 		}
-		var buf [1024]uint16
-		n := uint32(len(buf)*2 - 2)
-		err := syscall.RegQueryValueEx(k, text("EBWebView"), nil, nil, (*byte)(unsafe.Pointer(&buf[0])), &n)
-		syscall.RegCloseKey(k)
-		if err != nil {
-			continue
-		}
-		p := filepath.Join(syscall.UTF16ToString(buf[:]), "EBWebView", "x64", "EmbeddedBrowserWebView.dll")
+		p := filepath.Join(dir, "EBWebView", "x64", "EmbeddedBrowserWebView.dll")
 		if _, err := os.Stat(p); err == nil {
 			return p, nil
 		}

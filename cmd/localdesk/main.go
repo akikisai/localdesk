@@ -50,6 +50,7 @@ func main() {
 		Version:    update.Version,
 		UpdateFrom: os.Getenv("LOCALDESK_UPDATE"),
 		Exe:        exe,
+		Machine:    platform.Machine(home),
 		Home:       home,
 		Bind:       env("LOCALDESK_BIND", ""),
 		HTTPSPorts: strings.Split(env("LOCALDESK_HTTPS", "443,8443,47843"), ","),

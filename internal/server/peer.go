@@ -26,6 +26,7 @@ type indexReply struct {
 	Name     string        `json:"name"`
 	Kind     string        `json:"kind"`
 	AutoCopy bool          `json:"autoCopy"`
+	Machine  string        `json:"machine,omitempty"`
 	Started  int64         `json:"started"`
 	Epoch    string        `json:"epoch"`
 	Seq      int64         `json:"seq"`
@@ -84,6 +85,20 @@ func (n *Node) peerList(aliveOnly bool) []Peer {
 		}
 	}
 	return out
+}
+
+// forgetOld は、id の PC がアプリを入れ直す前に使っていた登録を外し、外したかを返す。n.mu を持った状態で呼ぶ。
+// いま動いているものは、目印が同じでも別に使われているので外さない。
+func (n *Node) forgetOld(id, machine string) bool {
+	gone := false
+	for old, p := range n.cfg.Peers {
+		if machine != "" && old != id && p.Machine == machine && !n.aliveLocked(old) {
+			delete(n.cfg.Peers, old)
+			delete(n.peers, old)
+			gone = true
+		}
+	}
+	return gone
 }
 
 func (n *Node) syncLoop() {
@@ -196,6 +211,9 @@ func (n *Node) pullLocked(p Peer, ps *peerState) {
 	ps.online = rep.Online
 	// 自動検出が届かない Wi-Fi でも、直接つないでいない PC と同期できるようにする。
 	for _, o := range rep.Peers {
+		if o.Machine != "" && o.Machine == n.opt.Machine {
+			continue // この PC が入れ直す前の登録。ほかの PC には、しばらく起動中に見えている。
+		}
 		if o.ID != "" && o.ID != n.cfg.ID && n.cfg.Peers[o.ID] == nil && n.cfg.Peers[p.ID] != nil {
 			n.cfg.Peers[o.ID] = &o
 			delete(n.found, o.ID)
@@ -203,8 +221,12 @@ func (n *Node) pullLocked(p Peer, ps *peerState) {
 			diff = true
 		}
 	}
-	if c := n.cfg.Peers[p.ID]; c != nil && (c.Name != rep.Name || c.AutoCopy != rep.AutoCopy || c.Kind != rep.Kind) {
-		c.Name, c.AutoCopy, c.Kind = rep.Name, rep.AutoCopy, rep.Kind
+	if c := n.cfg.Peers[p.ID]; c != nil && (c.Name != rep.Name || c.AutoCopy != rep.AutoCopy || c.Kind != rep.Kind || c.Machine != rep.Machine) {
+		c.Name, c.AutoCopy, c.Kind, c.Machine = rep.Name, rep.AutoCopy, rep.Kind, rep.Machine
+		n.save()
+		diff = true
+	}
+	if n.forgetOld(rep.ID, rep.Machine) {
 		n.save()
 		diff = true
 	}
@@ -411,6 +433,7 @@ func (n *Node) peerRoutes(mux *http.ServeMux) {
 		rep.Peers = n.peerList(true)
 		n.mu.Lock()
 		rep.ID, rep.Name, rep.Kind, rep.AutoCopy = n.cfg.ID, n.cfg.Name, kindOfPC(), n.cfg.AutoCopy
+		rep.Machine = n.opt.Machine
 		n.mu.Unlock()
 		writeJSON(w, rep)
 	}))
