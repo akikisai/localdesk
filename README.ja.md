@@ -4,7 +4,9 @@
 
 <h1>LocalDesk</h1>
 
-<p><b>同じ Wi-Fi の Mac、Windows、iPhone で、1 つのフォルダを共有するアプリ</b></p>
+<p><b>写真もファイルも、iPhone と PC ですぐ共有</b></p>
+
+<p>同じ Wi-Fi の Mac、Windows、iPhone で直接やり取りし、ケーブルもクラウドもアカウントも不要</p>
 
 <p>
 <a href="https://github.com/akikisai/localdesk/releases/latest"><img src="https://img.shields.io/badge/release-v1.3.1-2f5fa8" alt="release"></a>

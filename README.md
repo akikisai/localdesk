@@ -4,7 +4,9 @@
 
 <h1>LocalDesk</h1>
 
-<p><b>在同一个 Wi-Fi 下，让 Mac、Windows 和 iPhone 共用一个文件夹</b></p>
+<p><b>照片和文件，iPhone 和电脑轻松共享</b></p>
+
+<p>同一个 Wi-Fi 下的 Mac、Windows 和 iPhone 直接互传，不用数据线和云盘，也不用注册账号</p>
 
 <p>
 <a href="https://github.com/akikisai/localdesk/releases/latest"><img src="https://img.shields.io/badge/release-v1.3.1-2f5fa8" alt="release"></a>

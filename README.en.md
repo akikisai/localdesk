@@ -4,7 +4,9 @@
 
 <h1>LocalDesk</h1>
 
-<p><b>Share one folder between your Mac, Windows PC and iPhone over your own Wi-Fi</b></p>
+<p><b>Share photos and files across your iPhone, Mac and Windows PC</b></p>
+
+<p>Works over your own Wi-Fi, with no cable, no cloud and no account</p>
 
 <p>
 <a href="https://github.com/akikisai/localdesk/releases/latest"><img src="https://img.shields.io/badge/release-v1.3.1-2f5fa8" alt="release"></a>
