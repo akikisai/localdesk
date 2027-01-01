@@ -8,13 +8,13 @@ A Desk is a shared folder that all your connected devices use together.
 No computer is in charge, so you can start from any of them.
 
 1. On the first computer, choose a name and a folder, then click "Create Desk"
-2. On the second computer, choose a name and a folder, then click "Join" next to the first computer under "Join an existing Desk"
+2. On the second computer, choose a name and a folder, then click "Join" on the Desk shown under "Join an existing Desk"
 3. Check that both screens show the same number, then click "Numbers match" on both
 
 Files that were already on either computer are combined, and both computers get all of them.
 For a third computer, connect it to any one of the others and it joins the same Desk.
 
-If both computers are already in use, connect them from "Nearby computers" on the left.
+If both computers are already in use, connect them from "Nearby Desks" on the left. Each frame is one Desk and lists the computers on it.
 The button says "Join" when your Desk has no other devices, and "Invite" when it does.
 Two Desks that both have other devices cannot be combined. On one of the computers, open "Settings" and click "Leave this Desk".
 

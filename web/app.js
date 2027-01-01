@@ -192,15 +192,12 @@ function renderSide() {
       devIcon(d, 24), el('span', { class: 'nm' }, el('b', {}, d.name), el('small', {}, state)),
       n ? el('span', { class: 'n' }, n) : null, el('i', { class: 'dot' + (d.online || mine ? ' on' : '') }));
   }));
-  // まだ同じ Desk にいない PC は、つなぎ方が分かるよう一覧の続きに出す。
-  const near = S.local ? S.found.slice(0, 3) : [];
+  // まだつないでいない Desk は、つなぎ方が分かるよう一覧の続きに出す。
+  const near = S.local ? desks() : [];
   if (sample === 'joined') $('devices').append(el('div', { class: 'sample' }, el('button', {}, nearIcon({ kind: 'windows' }, 24),
     el('span', { class: 'nm' }, el('b', {}, T('別の PC')), el('small', {}, T('オンライン'))), el('span', { class: 'tag' }, T('見本')), el('i', { class: 'dot on' }))));
-  $('near').replaceChildren(...(near.length ? [el('h2', {}, T('近くの PC')), ...near.map(f => el('button', { title: f.name, onclick: () => joinDialog(f) },
-    nearIcon(f, 24), el('span', { class: 'nm' }, el('b', {}, f.name), el('small', {}, T('別の Desk'))), el('span', { class: 'go' }, joinWord()))),
-    S.found.length > 3 ? el('button', { class: 'rest', onclick: () => addDevice('pc') }, T('ほか {0} 台', S.found.length - 3)) : ''] : []));
-  if (sample === 'near') $('near').append(el('div', { class: 'sample' }, near.length ? null : el('h2', {}, T('近くの PC')), el('button', {}, nearIcon({ kind: 'windows' }, 24),
-    el('span', { class: 'nm' }, el('b', {}, T('別の PC')), el('small', {}, T('見本'))), el('span', { class: 'go' }, joinWord()))));
+  $('near').replaceChildren(...(near.length || sample === 'near' ? [el('h2', {}, T('近くの Desk'))] : []), ...near.slice(0, 3).map(d => deskBox(d)),
+    near.length > 3 ? el('button', { class: 'rest', onclick: () => addDevice('pc') }, T('すべて表示')) : '', sample === 'near' ? sampleDesk() : '');
   const help = el('button', { class: 'guide', onclick: () => { document.body.classList.remove('menu'); startTour(); } }, svg(icon('help')), T('使い方'));
   $('sidefoot').replaceChildren(...(S.local ? [
     el('button', { class: 'add', onclick: () => addDevice() }, svg(icon('plus')), T('デバイスを追加')),
@@ -1342,18 +1339,43 @@ async function pcTab(body) {
 // 仲間がいる Desk に相手を迎えるか、相手の Desk に入るか。中の決まり（pairGive）と合わせる。
 const joinWord = () => S.linked ? T('招待') : T('参加');
 const nearIcon = (f, s) => svg(device(f.kind, '#9aa7bd', s));
-const nearList = () => el('div', { class: 'rowlist' }, S.found.map(f => el('div', {}, nearIcon(f, 24), el('span', { class: 'grow' }, S.linked ? f.name : T('{0} の Desk', f.name), el('small', {}, f.addr.replace(/:443$/, ''))), el('button', { class: 'btn go', type: 'button', onclick: () => joinDialog(f) }, joinWord()))));
+const names = d => d.pcs.map(f => f.name).join(lang === 'en' ? ', ' : '、');
+// desks は、見つけた PC を、入っている Desk ごとにまとめる。
+function desks() {
+  const m = new Map();
+  for (const f of S.found) {
+    const k = f.desk || f.id;
+    if (!m.has(k)) m.set(k, { pcs: [] });
+    m.get(k).pcs.push(f);
+  }
+  return [...m.values()];
+}
+// deskBox は、1 つの Desk を枠で囲み、その中に入っている PC を並べる。ボタンは Desk に 1 つだけ置く。
+function deskBox(d, { addr = false, mark = '' } = {}) {
+  // どちらの Desk にも仲間がいると 1 つにできないので、押す前に直し方を伝える。
+  const stuck = S.linked && d.pcs.length > 1;
+  return el('div', { class: 'deskbox' + (mark ? ' sample' : ''), role: 'group', ariaLabel: T('{0} の Desk', names(d)) },
+    el('div', { class: 'top' }, svg(fileIcon('folder', 24)), el('b', {}, 'Desk'), el('small', {}, mark || T('{0} 台', d.pcs.length)),
+      stuck ? null : el('button', { class: 'go', type: 'button', onclick: () => joinDialog(d) }, joinWord())),
+    el('ul', {}, d.pcs.map(f => el('li', { title: f.name }, nearIcon(f, 22), el('span', {}, f.name, addr && f.addr ? el('small', {}, f.addr.replace(/:443$/, '')) : null)))),
+    stuck ? el('p', {}, T('1 つにするには、どちらかの Desk の PC で「設定」の「Desk から退出」を選択してください。')) : null);
+}
+const sampleDesk = () => deskBox({ pcs: [{ name: T('別の PC'), kind: 'windows' }] }, { mark: T('見本') });
+const nearList = () => el('div', { class: 'desks' }, desks().map(d => deskBox(d, { addr: true })));
 const merged = () => T('両方の共有フォルダが 1 つになり、どちらの PC にも同じファイルが入ります。');
 
-function joinDialog(f) {
-  const n = S.files.filter(x => !x.dir).length;
-  const side = (ic, name) => el('div', {}, ic, el('span', {}, name));
-  form(S.linked ? T('「{0}」を、この Desk に招待しますか？', f.name) : T('「{0}」の Desk に参加しますか？', f.name), [
-    el('div', { class: 'pair' }, side(devIcon({ ...S.host, id: S.host.id }, 46), S.host.name), el('i'), side(svg(fileIcon('folder', 52)), 'Desk'), el('i'), side(nearIcon(f, 46), f.name)),
-    el('p', {}, merged()),
-    n ? el('p', { class: 'box' }, T('この PC にある {0} 件のファイルも、「{1}」に入ります。', n, f.name)) : null,
+function joinDialog(d) {
+  const n = S.files.filter(x => !x.dir).length, all = names(d);
+  const side = (ic, name) => el('div', {}, ic, el('span', { title: name }, name));
+  const pick = el('select', { class: 'text' }, d.pcs.map((f, i) => el('option', { value: i }, f.name)));
+  form(S.linked ? T('「{0}」を、この Desk に招待しますか？', all) : T('「{0}」の Desk に参加しますか？', all), [
+    el('div', { class: 'pair' }, side(devIcon({ ...S.host, id: S.host.id }, 46), S.host.name), el('i'), side(svg(fileIcon('folder', 52)), 'Desk'), el('i'),
+      side(el('span', { class: 'icons' }, d.pcs.slice(0, 3).map(f => nearIcon(f, d.pcs.length > 1 ? 32 : 46))), all)),
+    el('p', {}, d.pcs.length > 1 ? T('共有フォルダが 1 つになり、この Desk のすべての PC に同じファイルが入ります。') : merged()),
+    n ? el('p', { class: 'box' }, T('この PC にある {0} 件のファイルも、「{1}」に入ります。', n, all)) : null,
+    d.pcs.length > 1 ? el('label', { class: 'field' }, el('b', {}, T('番号を確かめる PC')), pick, el('span', { class: 'sub' }, T('すぐに画面を見られる PC を選びます。1 台で確かめると、Desk のすべての PC とつながります。'))) : null,
     el('p', { class: 'sub' }, T('次に、両方の画面に同じ番号が出ることを確かめます。')),
-  ].filter(Boolean), joinWord(), () => api('/api/pair/start', { Addr: f.addr }));
+  ].filter(Boolean), joinWord(), () => api('/api/pair/start', { Addr: d.pcs[pick.value || 0].addr }));
 }
 
 let pairShown = '';
@@ -1405,12 +1427,12 @@ async function stage(to) {
   onState.forEach(f => f());
   const e = sampleBox();
   if (!e || calm.matches) return;
-  // 参加すると、近くの PC からこの Desk の一覧へ移る。照らす場所も一緒に動くよう、待たずに戻る。
+  // 参加すると、近くの Desk からこの Desk の一覧へ移る。照らす場所も一緒に動くよう、待たずに戻る。
   if (moves && old) played(e.animate([{ transform: `translateY(${top - e.getBoundingClientRect().bottom}px)` }, { transform: 'none' }], { duration: 520, easing: 'cubic-bezier(.3,.7,.2,1)' }));
   else await played(e.animate(fold(e.offsetHeight), { duration: 320, easing: 'ease' }));
 }
 const tour = createTour({ el, stage });
-const nearStep = () => ({ at: '#near', side: true, title: T('近くに LocalDesk の PC があります'), text: S.linked ? T('「招待」を押すと、この Desk を一緒に使えます。相手の画面から操作しても同じです。') : T('「参加」を押すと、同じ Desk を一緒に使えます。相手の画面から操作しても同じです。') });
+const nearStep = () => ({ at: '#near', side: true, title: T('近くに別の Desk があります'), text: S.linked ? T('「招待」を押すと、この Desk を一緒に使えます。相手の画面から操作しても同じです。') : T('「参加」を押すと、同じ Desk を一緒に使えます。相手の画面から操作しても同じです。') });
 const guide = () => S.local ? [
   { title: T('LocalDesk の使い方'), text: T('Desk は、つないだデバイスで一緒に使う共有フォルダです。使い方を順に案内します。'), label: T('始める') },
   { at: '#content', pad: -4, title: T('ここが Desk の中身です'), text: T('ファイルをドラッグして入れると、つないだすべての PC に届きます。iPhone からも開けます。') },
@@ -1433,7 +1455,7 @@ function startTour() {
   if (S.found?.length) localStorage.near = '1';
   tour.run(guide(), () => api('/api/toured', {}).catch(() => {}));
 }
-// 初回は自分から始める。そのあとで近くの PC が見つかったら、つなぎ方だけを 1 回知らせる。
+// 初回は自分から始める。そのあとで近くの Desk が見つかったら、つなぎ方だけを 1 回知らせる。
 let greeted = false;
 function offerTour() {
   if (tour.on) return tour.place();
@@ -1441,8 +1463,8 @@ function offerTour() {
   if (S.tour) { if (!greeted) { greeted = true; startTour(); } return; }
   if (S.local && S.found.length && !S.devices.some(d => d.pc && !d.self) && !localStorage.near) {
     localStorage.near = '1';
-    const f = S.found[0];
-    tour.run([{ ...nearStep(), label: joinWord(), act: () => joinDialog(f) }]);
+    const d = desks()[0];
+    tour.run([{ ...nearStep(), label: joinWord(), act: () => joinDialog(d) }]);
   }
 }
 
@@ -1579,7 +1601,7 @@ function deskScreen(page) {
   const list = el('div', { class: 'spot' });
   const live = () => {
     if (S.pairOut?.state === 'done' || S.devices.some(d => d.pc && !d.self && d.online)) return finish();
-    list.replaceChildren(S.found.length ? nearList() : sample === 'pick' ? el('div', { class: 'rowlist sample' }, el('div', {}, nearIcon({ kind: 'windows' }, 24), el('span', { class: 'grow' }, T('{0} の Desk', T('別の PC')), el('small', {}, T('見本'))), el('button', { class: 'btn go', type: 'button' }, T('参加')))) : el('div', { class: 'box' }, T('使っている PC で LocalDesk を起動すると、ここに表示されます。')));
+    list.replaceChildren(S.found.length ? nearList() : sample === 'pick' ? sampleDesk() : el('div', { class: 'box' }, T('使っている PC で LocalDesk を起動すると、ここに表示されます。')));
     phrase(list);
   };
   const card = (art, title, text, ...kids) => el('section', {}, el('div', { class: 'art' }, art), el('h2', {}, title), el('p', {}, text), ...kids);
@@ -1595,7 +1617,7 @@ function deskScreen(page) {
   live();
   if (S.tour) tour.run([
     { at: '.choose section:first-child', title: T('1 台目の PC は、こちら'), text: T('この PC に、新しい共有フォルダを用意します。ほかの PC や iPhone は、あとから追加できます。') },
-    { at: '.choose section:last-child', demo: S.found.length ? '' : 'pick', title: T('2 台目からは、こちら'), text: S.found.length ? T('見つかった PC の「参加」を押すと、その PC と同じ Desk を使えます。') : T('先に使っている PC が、見本のようにここへ出ます。「参加」を押すと、その PC と同じ Desk を使えます。'), label: T('選ぶ') },
+    { at: '.choose section:last-child', demo: S.found.length ? '' : 'pick', title: T('2 台目からは、こちら'), text: S.found.length ? T('枠の 1 つが 1 つの Desk です。「参加」を押すと、中の PC と同じ Desk を使えます。') : T('先に使っている PC の Desk が、見本のようにここへ出ます。「参加」を押すと、同じ Desk を使えます。'), label: T('選ぶ') },
   ]);
 }
 

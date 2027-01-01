@@ -187,7 +187,7 @@ func (n *Node) state(s session) map[string]any {
 		found := []map[string]string{}
 		for id, b := range n.found {
 			if time.Since(b.seen) < b.keep {
-				found = append(found, map[string]string{"id": id, "name": b.Name, "kind": b.Kind, "addr": b.addr})
+				found = append(found, map[string]string{"id": id, "name": b.Name, "kind": b.Kind, "addr": b.addr, "desk": b.Group})
 			}
 		}
 		slices.SortFunc(found, func(a, b map[string]string) int { return strings.Compare(a["name"], b["name"]) })

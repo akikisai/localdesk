@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -182,5 +183,27 @@ func TestJoinDeclined(t *testing.T) {
 	defer b.mu.Unlock()
 	if len(a.cfg.Peers)+len(b.cfg.Peers) != 0 || a.cfg.Group.ID != ga || b.cfg.Group.ID != gb || b.read("A.txt") != "<なし>" {
 		t.Fatal("断ったのに、つながっている")
+	}
+}
+
+// 同じ Desk にいる PC は、画面で 1 つにまとめられるよう、同じ Desk の目印を付けて返す。
+func TestFoundTellsDesk(t *testing.T) {
+	t.Parallel()
+	a, b, c, d := startPC(t, "Mac-1"), startPC(t, "Mac-2"), startPC(t, "Mac-3"), startPC(t, "Mac-4")
+	pair(t, a, b)
+	for _, p := range []*pc{a, b, d} {
+		c.look(context.Background(), c.pairClient(), "127.0.0.1", p.httpsPort)
+	}
+	_, s := c.do("GET", "/api/state", nil)
+	var st struct{ Found []struct{ Name, Desk string } }
+	if err := json.Unmarshal(s, &st); err != nil {
+		t.Fatal(err)
+	}
+	desk := map[string]string{}
+	for _, f := range st.Found {
+		desk[f.Name] = f.Desk
+	}
+	if len(desk) != 3 || desk["Mac-1"] == "" || desk["Mac-1"] != desk["Mac-2"] || desk["Mac-1"] == desk["Mac-4"] {
+		t.Fatal("Desk の目印が正しくない", desk)
 	}
 }
