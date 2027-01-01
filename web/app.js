@@ -101,10 +101,16 @@ const docs = createDocs({
 
 // ---- 状態の取得 ----
 
-let loading = false, again = false;
-async function load() {
-  if (loading) { again = true; return; }
-  loading = true;
+// 取得の途中で呼ばれたら、終わったあとにもう一度取り直す。呼んだ側は、その取り直しまで待てる。
+let loading = null, again = false;
+function load() {
+  again = true;
+  return loading ||= (async () => {
+    while (again) { again = false; await fetchState(); }
+    loading = null;
+  })();
+}
+async function fetchState() {
   try {
     S = await api('/api/state', undefined, 'GET');
     setOffline(false);
@@ -115,8 +121,6 @@ async function load() {
     if (S) setOffline(true);
     else $('content').replaceChildren(el('div', { class: 'empty' }, el('b', {}, e.message), el('button', { class: 'btn', onclick: () => location.reload() }, T('再試行'))));
   }
-  loading = false;
-  if (again) { again = false; load(); }
 }
 let offline = false;
 function setOffline(v) { if (v !== offline) { offline = v; if (S) renderNotice(); } }
@@ -539,9 +543,10 @@ function freeName(dir, stem, suffix = '') {
     if (!used.has(n.toLowerCase())) return n;
   }
 }
+function goHome() { ui.q = $('q').value = ''; go({}); }
 // 先に仮の名前で作り、そのまま名前を入力してもらう。
 async function make(kind) {
-  if (!canMake()) go({});
+  if (!canMake()) goHome();
   const dir = ui.dir, p = join(dir, kind === 'dir' ? freeName(dir, T('名称未設定フォルダ')) : freeName(dir, T('名称未設定'), kind));
   const r = await attempt(() => api(kind === 'dir' ? '/api/mkdir' : '/api/newfile', { Path: p }));
   if (!r) return;
@@ -552,6 +557,8 @@ async function make(kind) {
 }
 // 書いてすぐ送れるように、名前を聞かずに開く。
 async function memo() {
+  // 作ったものが出ない一覧を見ていたときは、戻ったときに見つかるよう、ホームに切り替える。
+  if (ui.trash || ui.kind === 'media' || ui.q.trim() || ui.dev && ui.dev !== S.me.id) goHome();
   const dir = canMake() ? ui.dir : '', p = join(dir, freeName(dir, T('メモ'), '.md'));
   if (!await attempt(() => api('/api/newfile', { Path: p }))) return;
   await load();

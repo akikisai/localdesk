@@ -195,6 +195,7 @@ export function createDocs(c) {
       const f = find(d.path), was = d.gone;
       d.gone = !f;
       if (f && d.loaded && !d.saving && f.hash !== d.hash && !d.past.has(f.hash)) { if (dirty(d)) d.conflict = true; else load(d); }
+      if (was && !d.gone && dirty(d)) later(d);
       if (d === active || was !== d.gone) draw(d);
     }
     drawTabs();
