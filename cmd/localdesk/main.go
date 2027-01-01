@@ -17,6 +17,7 @@ import (
 	"localdesk/internal/platform"
 	"localdesk/internal/server"
 	"localdesk/internal/update"
+	"localdesk/web"
 )
 
 func env(k, def string) string {
@@ -59,6 +60,7 @@ func main() {
 	}
 	// 2 つ目を起動しても、同じ共有フォルダを二重に動かさず、すでに動いている方の窓を開く。
 	running := filepath.Join(home, "running")
+	platform.Icon, _ = web.Files.ReadFile("icon.png")
 	if b, err := os.ReadFile(running); err == nil {
 		u := strings.TrimSpace(string(b))
 		c := http.Client{Timeout: 2 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
@@ -66,7 +68,9 @@ func main() {
 			r.Body.Close()
 			if r.StatusCode == http.StatusSeeOther {
 				fmt.Println("URL " + u)
-				platform.OpenWindow(u)
+				if !platform.ShowWindow() {
+					platform.OpenWindow(u)
+				}
 				return
 			}
 		}

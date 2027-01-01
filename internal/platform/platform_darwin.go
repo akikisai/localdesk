@@ -108,6 +108,8 @@ func OSThumb(ctx context.Context, f *os.File, ext, out string, size int) error {
 
 func OpenWindow(string) bool { return false }
 
+func ShowWindow() bool { return false }
+
 // CloseWindow は、Mac では窓のアプリが自分で閉じるので、何もしない。
 func CloseWindow() {}
 

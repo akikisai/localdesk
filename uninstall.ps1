@@ -11,8 +11,8 @@
   try { $folder = (Get-Content (Join-Path $settings 'config.json') -Raw -Encoding UTF8 | ConvertFrom-Json).workspace } catch { }
 
   Get-Process LocalDesk -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe } | ForEach-Object { $_.Kill(); $_.WaitForExit() }
-  # 窓だけが残らないよう、LocalDesk 用に開いた Edge も閉じる。普段の Edge は閉じない。
-  Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object { $_.CommandLine -and $_.CommandLine.Contains((Join-Path $window 'window')) } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+  # 窓だけが残らないよう、LocalDesk の画面を映している Edge と WebView2 も閉じる。普段の Edge は閉じない。
+  Get-CimInstance Win32_Process -Filter "Name='msedge.exe' OR Name='msedgewebview2.exe'" | Where-Object { $_.CommandLine -and ($_.CommandLine.Contains("$window\window") -or $_.CommandLine.Contains("$window\webview")) } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
   Start-Sleep -Milliseconds 500
 
   $links = 'Programs', 'Desktop' | ForEach-Object { Join-Path ([Environment]::GetFolderPath($_)) 'LocalDesk.lnk' }

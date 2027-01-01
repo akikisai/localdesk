@@ -30,10 +30,11 @@ func Thumb(f *os.File, out string, size int) error {
 		return err
 	}
 	defer o.Close()
-	return jpeg.Encode(o, rotate(shrink(img, size), orient), &jpeg.Options{Quality: 82})
+	return jpeg.Encode(o, rotate(Shrink(img, size, true), orient), &jpeg.Options{Quality: 82})
 }
 
-func shrink(src image.Image, size int) *image.RGBA {
+// Shrink は、長い辺を size に縮める。white なら、透けている所を白い地に重ねる。
+func Shrink(src image.Image, size int, white bool) *image.RGBA {
 	b := src.Bounds()
 	w, h := b.Dx(), b.Dy()
 	nw, nh := w, h
@@ -53,9 +54,12 @@ func shrink(src image.Image, size int) *image.RGBA {
 					r, g, bl, a, c = r+pr>>8, g+pg>>8, bl+pb>>8, a+pa>>8, c+1
 				}
 			}
-			// JPEG は透明を持てないので、白い地に重ねる。
-			w := 255 - a/c
-			dst.SetRGBA(x, y, color.RGBA{uint8(r/c + w), uint8(g/c + w), uint8(bl/c + w), 255})
+			a /= c
+			w := uint32(0)
+			if white { // JPEG は透明を持てない。
+				w, a = 255-a, 255
+			}
+			dst.SetRGBA(x, y, color.RGBA{uint8(r/c + w), uint8(g/c + w), uint8(bl/c + w), uint8(a)})
 		}
 	}
 	return dst

@@ -108,9 +108,18 @@ func OSThumb(context.Context, *os.File, string, string, int) error { return medi
 // 開いている窓。更新で起動し直すときに閉じる。
 var (
 	windowMu sync.Mutex
-	window   *os.Process
+	window   *os.Process // Edge で開いたとき
+	hwnd     uintptr     // LocalDesk の窓で開いたとき
 	closing  bool
 )
+
+// keepWindow は、開いた窓を覚える。0 なら忘れる。閉じる途中なら false を返す。
+func keepWindow(h uintptr) bool {
+	windowMu.Lock()
+	defer windowMu.Unlock()
+	hwnd = h
+	return !closing
+}
 
 func windowProfile() string { return filepath.Join(os.Getenv("LocalAppData"), "LocalDesk", "window") }
 
@@ -127,18 +136,38 @@ func CloseWindow() {
 	if window != nil {
 		window.Kill()
 	}
+	if hwnd != 0 {
+		pPostMessage.Call(hwnd, 0x0010, 0, 0)
+	}
 	windowMu.Unlock()
 	for range 50 {
-		if !windowOpen() {
+		windowMu.Lock()
+		open := hwnd != 0
+		windowMu.Unlock()
+		if !open && !windowOpen() {
 			return
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
 }
 
-// OpenWindow は、Edge をアプリの窓として開き、閉じられるまで待つ。
-// 専用のプロファイルを使うので、普段の Edge が開いていても窓を閉じたことが分かる。
+// OpenWindow は、LocalDesk の窓を開き、閉じられるまで待つ。WebView2 を使えない PC では Edge で開く。
 func OpenWindow(url string) bool {
+	err := webWindow(url)
+	windowMu.Lock()
+	stop := closing
+	windowMu.Unlock()
+	if err == nil || stop {
+		return !stop
+	}
+	// 画面に出さないので、理由はファイルに残す。
+	os.WriteFile(filepath.Join(windowDir(), "window.log"), []byte(time.Now().Format(time.DateTime)+" "+err.Error()+"\r\n"), 0o600)
+	return openEdge(url)
+}
+
+// openEdge は、Edge をアプリの窓として開き、閉じられるまで待つ。
+// 専用のプロファイルを使うので、普段の Edge が開いていても窓を閉じたことが分かる。
+func openEdge(url string) bool {
 	for _, env := range []string{"ProgramFiles(x86)", "ProgramFiles", "LocalAppData"} {
 		exe := filepath.Join(os.Getenv(env), "Microsoft", "Edge", "Application", "msedge.exe")
 		if _, err := os.Stat(exe); err != nil {

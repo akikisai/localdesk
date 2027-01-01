@@ -22,6 +22,9 @@
 
     # 起動中なら終了してから入れ替える。
     Get-Process LocalDesk -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe } | ForEach-Object { $_.Kill(); $_.WaitForExit() }
+    # 1.2.1 までは Edge で開いていたので、残った窓も閉じる。普段の Edge は閉じない。
+    $old = Join-Path $env:LOCALAPPDATA 'LocalDesk\window'
+    Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object { $_.CommandLine -and $_.CommandLine.Contains($old) } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
     Copy-Item "$work\app\LocalDesk.exe" $exe -Force
 
