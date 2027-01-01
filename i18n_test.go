@@ -43,7 +43,7 @@ func TestWordsAreTranslated(t *testing.T) {
 	}
 	used := map[string]bool{}
 	lit := regexp.MustCompile(`'((?:[^'\\]|\\.)*)'`)
-	for _, f := range []string{"app.js", "docs.js", "reader.js", "join.js", "setup.js", "kind.js"} {
+	for _, f := range []string{"app.js", "tour.js", "docs.js", "reader.js", "join.js", "setup.js", "kind.js"} {
 		b, _ := os.ReadFile("web/" + f)
 		for i, l := range strings.Split(string(b), "\n") {
 			if c := strings.TrimSpace(l); strings.HasPrefix(c, "//") {

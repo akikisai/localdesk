@@ -32,9 +32,10 @@ type Client struct {
 	AddedAt   int64  `json:"addedAt"`
 	Ver       int64  `json:"ver"`
 	Revoked   bool   `json:"revoked,omitempty"`
-	Main      string `json:"main,omitempty"` // 同じ機器の、まとめた先の登録
-	Seen      string `json:"seen,omitempty"` // どの機器から来たか
-	Lang      string `json:"lang,omitempty"` // 選んだ表示言語
+	Main      string `json:"main,omitempty"`   // 同じ機器の、まとめた先の登録
+	Seen      string `json:"seen,omitempty"`   // どの機器から来たか
+	Lang      string `json:"lang,omitempty"`   // 選んだ表示言語
+	Toured    bool   `json:"toured,omitempty"` // 使い方の案内を見終えた
 }
 
 type Peer struct {
@@ -51,6 +52,7 @@ type Config struct {
 	Workspace  string             `json:"workspace"`
 	AutoCopy   bool               `json:"autoCopy"`
 	Lang       string             `json:"lang,omitempty"`
+	Toured     bool               `json:"toured,omitempty"`
 	Group      Group              `json:"group"`
 	Peers      map[string]*Peer   `json:"peers"`
 	Clients    map[string]*Client `json:"clients"`

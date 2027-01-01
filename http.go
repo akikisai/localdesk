@@ -330,6 +330,26 @@ func (n *Node) setLang(s session, v string) error {
 	return n.save()
 }
 
+// tourLocked は、その端末に使い方の案内をまだ見せていなければ true を返す。
+func (n *Node) tourLocked(s session) bool {
+	if s.local {
+		return !n.cfg.Toured
+	}
+	c := n.cfg.Clients[s.who.ID]
+	return c != nil && !n.mainOf(c).Toured
+}
+
+func (n *Node) setToured(s session) error {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if s.local {
+		n.cfg.Toured = true
+	} else if c := n.cfg.Clients[s.who.ID]; c != nil {
+		n.editClient(n.mainOf(c).ID, func(c *Client) { c.Toured = true })
+	}
+	return n.save()
+}
+
 // words は、PC 側で名前や案内に使う言葉。画面の文は web/i18n.js にある。
 var words = map[string][3]string{
 	"copy": {" のコピー", " copy", " 的副本"},
@@ -423,7 +443,7 @@ func (n *Node) state(s session) map[string]any {
 		moving = &x
 	}
 	out := map[string]any{
-		"me": s.who, "lang": n.langLocked(s), "local": s.local, "host": self, "setup": n.cfg.Workspace == "", "problem": n.problem,
+		"me": s.who, "lang": n.langLocked(s), "tour": n.tourLocked(s), "local": s.local, "host": self, "setup": n.cfg.Workspace == "", "problem": n.problem,
 		"devices": devs, "files": files, "trash": trash, "transfer": moving, "full": n.full, "lanError": n.lanErr,
 	}
 	if s.local {
@@ -442,7 +462,7 @@ func (n *Node) state(s session) map[string]any {
 			out["pairIn"] = map[string]any{"name": p.name, "code": p.code, "give": p.give}
 		}
 		if p := n.pairOut; p != nil {
-			out["pairOut"] = map[string]any{"name": p.name, "code": p.code, "state": p.state, "msg": p.msg, "ok": p.okHere}
+			out["pairOut"] = map[string]any{"name": p.name, "code": p.code, "state": p.state, "msg": p.msg, "ok": p.okHere, "give": p.give}
 		}
 	}
 	return out
@@ -614,6 +634,11 @@ func (n *Node) appRoutes(mux *http.ServeMux) {
 			return
 		}
 		err := n.setLang(sess(r), in.Lang)
+		n.changed()
+		reply(w, err)
+	})
+	mux.HandleFunc("POST /api/toured", func(w http.ResponseWriter, r *http.Request) {
+		err := n.setToured(sess(r))
 		n.changed()
 		reply(w, err)
 	})

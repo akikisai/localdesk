@@ -2,11 +2,13 @@ import { kindHere, kindLabel } from './kind.js';
 import { icon, device, fileIcon } from './icons.js';
 import { createDocs } from './docs.js';
 import { canRead, reader } from './reader.js';
+import { createTour } from './tour.js';
 import { T, said, lang, chosen, useLang, fillPage, monthDay, LANGS } from './i18n.js';
 
 const $ = id => document.getElementById(id);
 const phone = ['iphone', 'ipad', 'android'].includes(kindHere());
 const PAGE = 400;
+document.body.classList.toggle('phone', phone);
 
 let S = null;
 const ui = {
@@ -134,7 +136,7 @@ setInterval(() => { if (!document.hidden && S) { renderTimes(); if (offline) loa
 
 function render() {
   if (S.local && S.setup) { setupScreen(); return; }
-  document.querySelector('body > .page')?.remove();
+  if (!joining) document.querySelector('body > .page')?.remove();
   document.body.classList.toggle('selecting', ui.selecting || ui.sel.size > (phone ? 0 : 1));
   if (ui.dir && !S.files.some(f => f.path === ui.dir || f.path.startsWith(ui.dir + '/'))) ui.dir = '';
   const alive = new Set((ui.trash ? S.trash : S.files).map(f => f.path));
@@ -143,7 +145,9 @@ function render() {
   if (ui.open && !alive.has(ui.open)) closeViewer();
   docs.sync();
   pairDialogs();
+  greet();
   onState.forEach(f => f());
+  offerTour();
 }
 const onState = new Set();
 
@@ -182,11 +186,17 @@ function renderSide() {
       devIcon(d, 24), el('span', { class: 'nm' }, el('b', {}, d.name), el('small', {}, state)),
       n ? el('span', { class: 'n' }, n) : null, el('i', { class: 'dot' + (d.online || mine ? ' on' : '') }));
   }));
+  // まだ同じ Desk にいない PC は、つなぎ方が分かるよう一覧の続きに出す。
+  const near = S.local ? S.found.slice(0, 3) : [];
+  $('near').replaceChildren(...(near.length ? [el('h2', {}, T('近くの PC')), ...near.map(f => el('button', { title: f.name, onclick: () => joinDialog(f) },
+    nearIcon(f, 24), el('span', { class: 'nm' }, el('b', {}, f.name), el('small', {}, T('別の Desk'))), el('span', { class: 'go' }, joinWord()))),
+    S.found.length > 3 ? el('button', { class: 'rest', onclick: () => addDevice('pc') }, T('ほか {0} 台', S.found.length - 3)) : ''] : []));
+  const help = el('button', { class: 'guide', onclick: () => { document.body.classList.remove('menu'); startTour(); } }, svg(icon('help')), T('使い方'));
   $('sidefoot').replaceChildren(...(S.local ? [
-    el('button', { class: 'add', onclick: addDevice }, svg(icon('plus')), T('デバイスを追加')),
+    el('button', { class: 'add', onclick: () => addDevice() }, svg(icon('plus')), T('デバイスを追加')),
     el('button', { onclick: () => attempt(() => api('/api/reveal', { Path: '' })) }, svg(icon('folder')), T('フォルダを開く')),
-    el('button', { onclick: settings }, svg(icon('gear')), T('設定')),
-  ] : [el('button', { onclick: languageDialog }, svg(icon('globe')), T('言語'))]));
+    el('button', { onclick: settings }, svg(icon('gear')), T('設定')), help,
+  ] : [help, el('button', { onclick: languageDialog }, svg(icon('globe')), T('言語'))]));
 }
 
 const place = () => ui.trash ? T('ゴミ箱') : ui.dev ? S.devices.find(d => d.id === ui.dev)?.name || T('デバイス') : ui.kind !== 'all' ? (ui.kind === 'media' ? T('写真と動画') : T('書類とその他')) : ui.dir ? base(ui.dir) : T('ホーム');
@@ -212,7 +222,7 @@ function renderHead() {
   if (phone) {
     const busy = ui.selecting || ui.sel.size;
     $('tools').replaceChildren(...[
-      el('button', { class: 'btn', onclick: () => { ui.selecting = !busy; ui.sel.clear(); render(); } }, busy ? T('キャンセル') : T('選択')),
+      el('button', { class: 'btn pickmode', onclick: () => { ui.selecting = !busy; ui.sel.clear(); render(); } }, busy ? T('キャンセル') : T('選択')),
       canMake() && !busy ? el('button', { class: 'icon', ariaLabel: T('新規作成'), onclick: e => dropMenu(e, makeItems()) }, svg(icon('plus'))) : null,
       busy ? null : el('button', { class: 'icon', ariaLabel: T('並べ替え'), onclick: e => dropMenu(e, sortItems()) }, svg(icon('sort'))),
       ui.trash && !busy ? el('button', { class: 'icon', ariaLabel: T('ゴミ箱を空にする'), disabled: !S.trash.length, onclick: emptyTrash }, svg(icon('trash'))) : null,
@@ -405,7 +415,7 @@ function emptyView() {
   if (ui.trash) return box('doc', T('ゴミ箱は空です'), T('削除したファイルは、7 日間ここに保管されます。'));
   if (ui.dev) return box('folder', T('ファイルはまだありません'), T('このデバイスから追加したファイルがここに表示されます。'));
   return box('folder', ui.dir ? T('このフォルダは空です') : T('ファイルはまだありません'), phone ? T('「アップロード」から、写真やファイルを追加できます。') : T('ここにファイルをドラッグすると、すべてのデバイスで共有されます。'),
-    S.local && S.devices.length === 1 && !ui.dir ? el('button', { class: 'btn go', onclick: addDevice }, T('デバイスを追加')) : null);
+    S.local && S.devices.length === 1 && !ui.dir ? el('button', { class: 'btn go', onclick: () => addDevice() }, T('デバイスを追加')) : null);
 }
 
 // ---- 選択 ----
@@ -1036,7 +1046,7 @@ function aim(e) {
   return dir;
 }
 function dropEnd() { depth = 0; over?.classList.remove('into'); over = null; $('drop').hidden = true; }
-addEventListener('dragenter', e => { if (hasFiles(e) && S && !S.setup) { depth++; $('drop').hidden = false; aim(e); } });
+addEventListener('dragenter', e => { if (hasFiles(e) && S && !S.setup && !joining && !tour.on) { depth++; $('drop').hidden = false; aim(e); } });
 addEventListener('dragleave', e => { if (hasFiles(e) && --depth <= 0) dropEnd(); });
 addEventListener('dragover', e => { if (hasFiles(e)) { e.preventDefault(); if (S && !S.setup) aim(e); } });
 addEventListener('selectstart', e => { if (!e.target.closest?.('input, textarea, pre, dialog, #viewer, #doc')) e.preventDefault(); });
@@ -1044,7 +1054,7 @@ addEventListener('drop', async e => {
   if (drag) e.preventDefault();
   if (!hasFiles(e)) return;
   e.preventDefault();
-  if (!S || S.setup) return;
+  if (!S || S.setup || joining || tour.on) return;
   const dir = aim(e);
   dropEnd();
   const entries = [...e.dataTransfer.items].filter(i => i.kind === 'file').map(i => i.webkitGetAsEntry?.() || i.getAsFile());
@@ -1054,7 +1064,7 @@ addEventListener('drop', async e => {
   if (out.files.length || out.folders.length) upload(out.files, out.folders, dir);
 });
 addEventListener('paste', e => {
-  if (e.target.closest?.('input, textarea') || docs.active()) return;
+  if (e.target.closest?.('input, textarea') || docs.active() || tour.on || joining) return;
   const f = [...(e.clipboardData?.files || [])];
   const text = f.length ? '' : e.clipboardData?.getData('text/plain') || '';
   // 文章だけなら、メモとして入れる。
@@ -1087,8 +1097,8 @@ function openViewer(p) {
   $('viewer').className = canRead(ext(p)) ? 'reading' : '';
   $('viewer').replaceChildren(
     el('div', { class: 'stage', onclick: e => { if (e.target === e.currentTarget) closeViewer(); } }, view,
-      i > 0 ? el('button', { class: 'mv prev', ariaLabel: T('前へ'), onclick: () => mv(-1) }, svg(icon('left', 22))) : null,
-      i >= 0 && i < ui.order.length - 1 ? el('button', { class: 'mv next', ariaLabel: T('次へ'), onclick: () => mv(1) }, svg(icon('right', 22))) : null),
+      i > 0 ? el('button', { class: 'mv prev', ariaLabel: T('前のファイル'), onclick: () => mv(-1) }, svg(icon('left', 22))) : null,
+      i >= 0 && i < ui.order.length - 1 ? el('button', { class: 'mv next', ariaLabel: T('次のファイル'), onclick: () => mv(1) }, svg(icon('right', 22))) : null),
     el('div', { class: 'info' },
       el('div', { class: 'top' }, el('button', { class: 'icon', ariaLabel: T('閉じる'), onclick: closeViewer }, svg(icon('x')))),
       el('h3', {}, el('span', {}, base(p)), phone && canRead(ext(p)) ? el('button', { class: 'icon', ariaLabel: T('詳細を表示'), onclick: () => $('viewer').classList.toggle('more') }, svg(icon('info', 20))) : null),
@@ -1106,7 +1116,7 @@ function openViewer(p) {
 }
 function closeViewer() { ui.open = null; $('viewer').hidden = true; $('viewer').replaceChildren(); }
 addEventListener('keydown', e => {
-  if ($('dlg').open) return;
+  if ($('dlg').open || tour.on || joining) return;
   if (ui.open) {
     const i = ui.order.indexOf(ui.open);
     if (e.key === 'Escape' || (e.key === ' ' && !e.target.closest('button, video, audio'))) { e.preventDefault(); closeViewer(); return; }
@@ -1212,11 +1222,11 @@ function dropMenu(ev, items) { const r = ev.currentTarget.getBoundingClientRect(
 
 // ---- 端末の追加 ----
 
-function addDevice() {
+function addDevice(first) {
   const body = el('div', { style: 'display:grid;gap:14px' });
   const tabs = el('div', { class: 'tabs' });
   const show = async t => {
-    tabs.replaceChildren(...[['phone', 'iPhone'], ['pc', 'PC']].map(([k, v]) => el('button', { class: k === t ? 'on' : '', onclick: () => show(k) }, v)));
+    tabs.replaceChildren(...[['pc', T('PC を追加')], ['phone', T('iPhone を追加')]].map(([k, v]) => el('button', { class: k === t ? 'on' : '', onclick: () => show(k) }, v)));
     onState.delete(live);
     live = () => {};
     if (t === 'pc') return pcTab(body);
@@ -1240,7 +1250,7 @@ function addDevice() {
   };
   let live = () => {};
   dialog(T('デバイスを追加'), [tabs, body], () => { onState.delete(live); onState.delete(pcLive); });
-  show('phone');
+  show(first || (S.found.length ? 'pc' : 'phone'));
 }
 
 // つながらないときに、上から順に確かめてもらうこと。
@@ -1254,7 +1264,7 @@ async function pcTab(body) {
   const addrs = await api('/api/address', undefined, 'GET').catch(() => []);
   const list = el('div'), err = el('p', { class: 'err', hidden: true });
   // 知らせが届かない Wi-Fi のために、アドレスを 1 つずつ尋ねる探し方も用意する。
-  const deep = el('button', { class: 'btn', style: 'display:flex;margin-top:10px', onclick: async () => {
+  const deep = el('button', { class: 'btn', onclick: async () => {
     deep.disabled = true;
     deep.textContent = T('探しています');
     await attempt(() => api('/api/pair/search', {}));
@@ -1262,22 +1272,41 @@ async function pcTab(body) {
     deep.textContent = T('くわしく探す');
     if (!S.found.length) toast(T('見つかりませんでした'));
   } }, T('くわしく探す'));
-  const start = async (a, b) => {
-    b.disabled = true;
-    err.hidden = true;
-    try { await api('/api/pair/start', { Addr: a }); } catch (e) { err.textContent = e.message; err.hidden = false; }
-    b.disabled = false;
-  };
   const inp = el('input', { class: 'text', placeholder: T('例: 192.168.1.10') });
   onState.delete(pcLive);
-  pcLive = () => {
-    list.replaceChildren(S.found.length ? el('div', { class: 'rowlist' }, S.found.map(f => el('div', {}, svg(device(f.kind, '#9aa7bd', 24)), el('span', { class: 'grow' }, f.name, el('small', {}, f.addr.replace(/:443$/, ''))), el('button', { class: 'btn go', onclick: e => start(f.addr, e.currentTarget) }, T('接続'))))) : el('div', { class: 'box' }, T('近くの PC を探しています。追加する PC でも LocalDesk を起動してください。'), deep));
-  };
+  pcLive = () => { list.replaceChildren(S.found.length ? nearList() : el('div', { class: 'box' }, T('近くの PC を探しています。'))); };
   pcLive();
   onState.add(pcLive);
-  body.replaceChildren(list, err, el('form', { class: 'field', onsubmit: e => { e.preventDefault(); start(inp.value, e.submitter); } }, el('b', {}, T('表示されない場合は、相手のアドレスを入力してください')), el('div', { class: 'row' }, inp, el('button', { class: 'btn' }, T('接続'))), el('span', { class: 'sub' }, T('この PC のアドレス: {0}', addrs.join(', ') || T('Wi-Fi に接続されていません')))),
-    el('p', { class: 'sub' }, T('接続すると、両方の共有フォルダの内容が統合されます。')),
-      troubles());
+  body.replaceChildren(
+    el('p', {}, T('もう 1 台の PC で LocalDesk を起動すると、ここに表示されます。どちらの PC から操作しても、同じ Desk になります。')),
+    list, el('div', {}, deep),
+    el('form', { class: 'field', onsubmit: async e => {
+      e.preventDefault();
+      err.hidden = e.submitter.disabled = true;
+      try { await api('/api/pair/start', { Addr: inp.value }); } catch (x) { err.textContent = x.message; err.hidden = false; }
+      e.submitter.disabled = false;
+    } }, el('b', {}, T('表示されない場合は、相手のアドレスを入力してください')), el('div', { class: 'row' }, inp, el('button', { class: 'btn' }, joinWord())), err,
+    el('span', { class: 'sub' }, T('この PC のアドレス: {0}', addrs.join(', ') || T('Wi-Fi に接続されていません')))),
+    troubles());
+}
+
+// ---- Desk への参加と招待 ----
+
+// 仲間がいる Desk に相手を迎えるか、相手の Desk に入るか。中の決まり（pairGive）と合わせる。
+const joinWord = () => S.linked ? T('招待') : T('参加');
+const nearIcon = (f, s) => svg(device(f.kind, '#9aa7bd', s));
+const nearList = () => el('div', { class: 'rowlist' }, S.found.map(f => el('div', {}, nearIcon(f, 24), el('span', { class: 'grow' }, S.linked ? f.name : T('{0} の Desk', f.name), el('small', {}, f.addr.replace(/:443$/, ''))), el('button', { class: 'btn go', type: 'button', onclick: () => joinDialog(f) }, joinWord()))));
+const merged = () => T('両方の共有フォルダが 1 つになり、どちらの PC にも同じファイルが入ります。');
+
+function joinDialog(f) {
+  const n = S.files.filter(x => !x.dir).length;
+  const side = (ic, name) => el('div', {}, ic, el('span', {}, name));
+  form(S.linked ? T('「{0}」を、この Desk に招待しますか？', f.name) : T('「{0}」の Desk に参加しますか？', f.name), [
+    el('div', { class: 'pair' }, side(devIcon({ ...S.host, id: S.host.id }, 46), S.host.name), el('i'), side(svg(fileIcon('folder', 52)), 'Desk'), el('i'), side(nearIcon(f, 46), f.name)),
+    el('p', {}, merged()),
+    n ? el('p', { class: 'box' }, T('この PC にある {0} 件のファイルも、「{1}」に入ります。', n, f.name)) : null,
+    el('p', { class: 'sub' }, T('次に、両方の画面に同じ番号が出ることを確かめます。')),
+  ].filter(Boolean), joinWord(), () => api('/api/pair/start', { Addr: f.addr }));
 }
 
 let pairShown = '';
@@ -1289,13 +1318,61 @@ function pairDialogs() {
   pairShown = sig;
   const num = c => el('div', { class: 'box' }, el('div', { class: 'code' }, c.slice(0, 3) + ' ' + c.slice(3)));
   const send = (Side, OK) => attempt(() => api('/api/pair/answer', { Side, OK }));
-  const buttons = (side, yes) => el('div', { class: 'foot' }, el('button', { class: 'btn', onclick: () => { send(side, false); $('dlg').close(); } }, T('キャンセル')), el('button', { class: 'btn go', onclick: () => { send(side, true); if (side === 'in') $('dlg').close(); } }, yes));
-  if (i) dialog(T('接続の確認'), [el('p', {}, T('「{0}」が接続を求めています。相手の画面と番号が一致していることを確認してください。', i.name)), num(i.code), buttons('in', T('一致を確認して許可'))]);
+  const buttons = side => el('div', { class: 'foot' }, el('button', { class: 'btn', onclick: () => { send(side, false); $('dlg').close(); } }, T('キャンセル')), el('button', { class: 'btn go', onclick: () => { send(side, true); if (side === 'in') $('dlg').close(); } }, T('番号は同じです')));
+  const check = name => el('p', {}, T('「{0}」の画面にも、この番号が出ていますか？', name));
+  const both = () => el('p', { class: 'sub' }, T('両方の画面で「番号は同じです」を押すと、つながります。'));
+  if (i) dialog(i.give ? T('「{0}」の Desk に招待されています', i.name) : T('「{0}」が、この Desk に参加しようとしています', i.name), [check(i.name), num(i.code), el('p', {}, merged()), both(), buttons('in')]);
   else if (o?.state === 'failed') dialog(T('接続できませんでした'), [el('p', {}, said(o.msg))], () => send('out', false));
-  else if (o?.state === 'done') { if ($('dlg').open) $('dlg').close(); if (before) toast(T('「{0}」と接続しました', o.name)); }
-  else if (o && !o.ok) dialog(T('番号の確認'), [el('p', {}, T('「{0}」の画面に表示されている番号と、一致していることを確認してください。', o.name)), num(o.code), buttons('out', T('一致を確認'))]);
-  else if (o) dialog(T('相手の許可を待っています'), [el('p', {}, T('「{0}」の画面で、「一致を確認して許可」を押してください。', o.name)), num(o.code)]);
+  else if (o?.state === 'done') { if ($('dlg').open) $('dlg').close(); }
+  else if (o && !o.ok) dialog(T('番号の確認'), [check(o.name), num(o.code), both(), buttons('out')]);
+  else if (o) dialog(T('あとは相手の画面だけです'), [el('p', {}, T('「{0}」の画面で「番号は同じです」を押してください。', o.name)), num(o.code)]);
   else if (before.startsWith('in') && $('dlg').open) $('dlg').close();
+}
+
+// つながった知らせは、頼んだ側と頼まれた側の両方に出す。
+let mates = null;
+function greet() {
+  const now = S.devices.filter(d => d.pc && !d.self);
+  if (!mates) { mates = new Set(now.map(d => d.id)); return; }
+  for (const d of now) if (d.online && !mates.has(d.id)) { mates.add(d.id); toast(T('「{0}」と同じ Desk になりました', d.name)); }
+  for (const id of mates) if (!now.some(d => d.id === id)) mates.delete(id);
+}
+
+// ---- 使い方の案内 ----
+
+const tour = createTour({ el, svg, icon });
+const nearStep = () => ({ at: '#near', side: true, title: T('近くに LocalDesk の PC があります'), text: S.linked ? T('「招待」を押すと、この Desk を一緒に使えます。相手の画面から操作しても同じです。') : T('「参加」を押すと、同じ Desk を一緒に使えます。相手の画面から操作しても同じです。') });
+const guide = () => S.local ? [
+  { title: T('LocalDesk の使い方'), text: T('Desk は、つないだデバイスで一緒に使う共有フォルダです。使い方を順に案内します。'), label: T('始める') },
+  { at: '#content', pad: -4, title: T('ここが Desk の中身です'), text: T('ファイルをドラッグして入れると、つないだすべての PC に届きます。iPhone からも開けます。') },
+  { at: '#bar .up, #fab', title: T('ボタンからも追加できます'), text: T('ファイルを選んで追加します。コピーしたファイルや文章は、そのまま貼り付けられます。') },
+  { at: '#devices', side: true, title: T('この Desk を使っているデバイスです'), text: T('親になる PC はありません。どれか 1 台を閉じても、残りの PC で使い続けられます。') },
+  ...(S.found.length ? [nearStep()] : []),
+  { at: '.sidefoot .add', side: true, title: T('PC と iPhone は、ここから追加します'), text: T('PC は一覧から選び、iPhone は QR コードを読み取ります。この Desk のどの PC からでも追加できます。') },
+  { at: '#nav button:last-child', side: true, title: T('削除しても、7 日間は戻せます'), text: T('削除したファイルは、どのデバイスからでもゴミ箱で復元できます。') },
+  { at: '.sidefoot .guide', side: true, title: T('この案内は、いつでも見られます'), text: T('迷ったときは、ここを押してください。') },
+] : [
+  { title: T('LocalDesk の使い方'), text: T('PC と同じ Desk を、このデバイスからも使えます。使い方を順に案内します。'), label: T('始める') },
+  { at: '#bar .up, #fab', title: T('写真やファイルを送る'), text: T('ここから選ぶと、Desk に入り、PC でも開けます。') },
+  { at: '#tools .pickmode', title: T('まとめて保存する'), text: T('「選択」を押してから写真やファイルを選ぶと、このデバイスにまとめて保存できます。') },
+  { at: '#menu', title: T('メニュー'), text: T('デバイスごとの表示、ゴミ箱、言語は、ここから開きます。この案内もここから見られます。') },
+];
+function startTour() {
+  go({});
+  if (S.found?.length) localStorage.near = '1';
+  tour.run(guide(), () => api('/api/toured', {}).catch(() => {}));
+}
+// 初回は自分から始める。そのあとで近くの PC が見つかったら、つなぎ方だけを 1 回知らせる。
+let greeted = false;
+function offerTour() {
+  if (tour.on) return tour.place();
+  if (joining || $('dlg').open || ui.open || docs.active() || ui.editing || ups.length || document.hidden) return;
+  if (S.tour) { if (!greeted) { greeted = true; startTour(); } return; }
+  if (S.local && S.found.length && !S.devices.some(d => d.pc && !d.self) && !localStorage.near) {
+    localStorage.near = '1';
+    const f = S.found[0];
+    tour.run([{ ...nearStep(), label: joinWord(), act: () => joinDialog(f) }]);
+  }
 }
 
 // ---- 設定 ----
@@ -1331,8 +1408,8 @@ function settings() {
     el('label', { class: 'sw' }, auto, el('span', {}, T('ほかのデバイスのファイルを、この PC にも保存'), el('small', {}, T('オフにすると一覧だけを表示し、開くときに取得します。')))),
     others.length ? el('div', { class: 'field' }, el('b', {}, T('登録済みのデバイス')), el('div', { class: 'rowlist' }, others.map(d => el('div', {}, devIcon(d, 24), el('span', { class: 'grow' }, d.name, el('small', {}, d.online ? T('{0}、オンライン', T(kindLabel[d.kind])) : T('{0}、オフライン', T(kindLabel[d.kind])))),
       d.pc ? null : el('button', { class: 'btn', type: 'button', onclick: () => renameDevice(d) }, T('名前を変更')),
-      d.pc && d.online ? null : el('button', { class: 'btn bad', type: 'button', onclick: () => ask(T('登録を解除'), d.pc ? T('「{0}」の登録を解除します。この PC が次に起動すると、再び一覧に表示されます。完全に解除するには、その PC の設定で「接続をリセット」を選択してください。', d.name) : T('「{0}」の登録を解除します。このデバイスからはアクセスできなくなります。追加したファイルは残ります。', d.name), T('登録解除'), () => api('/api/devices/remove', { ID: d.id }), true) }, T('登録解除')))))) : null,
-    S.linked ? el('div', {}, el('button', { class: 'btn bad', type: 'button', onclick: () => ask(T('接続をリセット'), T('この PC を、ほかの PC と iPhone から切り離します。ファイルはこの PC に残ります。iPhone を再び接続するには、証明書の再インストールが必要です。'), T('リセット'), async () => { await api('/api/group/leave', {}); toast(T('接続をリセットしました')); }, true) }, T('接続をリセット'))) : null,
+      d.pc && d.online ? null : el('button', { class: 'btn bad', type: 'button', onclick: () => ask(T('登録を解除'), d.pc ? T('「{0}」の登録を解除します。この PC が次に起動すると、再び一覧に表示されます。完全に解除するには、その PC の設定で「Desk から抜ける」を選択してください。', d.name) : T('「{0}」の登録を解除します。このデバイスからはアクセスできなくなります。追加したファイルは残ります。', d.name), T('登録解除'), () => api('/api/devices/remove', { ID: d.id }), true) }, T('登録解除')))))) : null,
+    S.linked ? el('div', {}, el('button', { class: 'btn bad', type: 'button', onclick: () => ask(T('Desk から抜ける'), T('この PC は Desk から抜け、ほかの PC と iPhone から切り離されます。ファイルはこの PC に残ります。iPhone を再び接続するには、証明書の再インストールが必要です。'), T('抜ける'), async () => { await api('/api/group/leave', {}); toast(T('Desk から抜けました')); }, true) }, T('Desk から抜ける'))) : null,
   ].filter(Boolean), T('保存'), async () => {
     await api('/api/settings', { Name: name.value, Workspace: f.inp.value === S.workspace ? '' : f.inp.value, AutoCopy: auto.checked });
     await saveLanguage(l.sel.value);
@@ -1369,28 +1446,54 @@ function renameDevice(d) {
   inp.select();
 }
 
-let settingUp = false;
+// 初回は、名前と保存先を決めてから、新しい Desk を作るか、すでにある Desk に参加するかを選ぶ。
+let settingUp = false, joining = false;
 async function setupScreen() {
   if (settingUp) return;
   settingUp = true;
   const d = await api('/api/defaults', undefined, 'GET');
   const name = el('input', { class: 'text', value: d.name, maxLength: 40 });
   const f = folderField(d.workspace, T('このフォルダの内容が、ほかのデバイスと共有されます。あとから変更できます。'));
-  const err = el('p', { class: 'err', hidden: true }), btn = el('button', { class: 'btn go' }, T('始める'));
-  const page = el('div', { class: 'page' }, el('form', { class: 'sheet', onsubmit: async e => {
+  const err = el('p', { class: 'err', hidden: true }), btn = el('button', { class: 'btn go' }, T('次へ'));
+  const page = el('div', { class: 'page over' }, el('form', { class: 'sheet', onsubmit: async e => {
     e.preventDefault();
-    btn.disabled = true;
+    btn.disabled = joining = true;
     try {
       await api('/api/settings', { Name: name.value, Workspace: f.inp.value, AutoCopy: true });
-      page.remove();
-      settingUp = false;
       await load();
-    } catch (x) { err.textContent = x.message; err.hidden = false; btn.disabled = false; }
+      deskScreen(page);
+    } catch (x) { joining = false; err.textContent = x.message; err.hidden = false; btn.disabled = false; }
   } }, el('h1', {}, el('img', { src: '/web/icon.png', width: 40, height: 40, alt: '' }), T('LocalDesk へようこそ')),
   el('p', {}, T('同じ Wi-Fi に接続した Mac、Windows、iPhone の間で、ファイルを共有できます。')),
   el('label', { class: 'field' }, el('b', {}, T('この PC の名前')), name, el('span', { class: 'sub' }, T('ファイルの追加元として表示されます。'))), f.box, err, btn));
-  page.style.cssText = 'position:fixed;inset:0;background:var(--bg);z-index:5';
   document.body.append(page);
+}
+
+function deskScreen(page) {
+  const rest = [$('side'), document.querySelector('main')];
+  rest.forEach(e => { e.inert = true; });
+  const finish = () => {
+    onState.delete(live);
+    rest.forEach(e => { e.inert = false; });
+    page.remove();
+    joining = settingUp = false;
+    render();
+  };
+  const list = el('div');
+  const live = () => {
+    if (S.pairOut?.state === 'done' || S.devices.some(d => d.pc && !d.self && d.online)) return finish();
+    list.replaceChildren(S.found.length ? nearList() : el('div', { class: 'box' }, T('使っている PC で LocalDesk を起動すると、ここに表示されます。')));
+  };
+  const card = (art, title, text, ...kids) => el('section', {}, el('div', { class: 'art' }, art), el('h2', {}, title), el('p', {}, text), ...kids);
+  const me = () => devIcon(S.host, 44), desk = () => svg(fileIcon('folder', 50));
+  page.replaceChildren(el('div', { class: 'sheet wide' }, el('h1', {}, T('どの Desk を使いますか？')),
+    el('p', {}, T('Desk は、つないだデバイスで一緒に使う共有フォルダです。')),
+    el('div', { class: 'choose' },
+      card([me(), desk()], T('新しい Desk を作る'), T('LocalDesk を使うのが、この PC で初めての場合に選びます。'), el('button', { class: 'btn go', onclick: finish }, T('Desk を作る'))),
+      card([me(), desk(), nearIcon({ kind: 'mac' }, 44)], T('すでにある Desk に参加する'), T('ほかの PC で LocalDesk を使っている場合に選びます。'), list, el('button', { class: 'link', onclick: () => addDevice('pc') }, T('表示されないとき')))),
+    el('p', { class: 'sub' }, T('どちらを選んでも、PC や iPhone はあとから追加できます。'))));
+  onState.add(live);
+  live();
 }
 
 // ---- 起動 ----

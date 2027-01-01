@@ -294,6 +294,7 @@ func (n *Node) pairRoutes(mux *http.ServeMux) {
 		}
 		p.delivered = true
 		n.applyBundle(bd)
+		n.peerLocked(p.id).lastSeen = time.Now()
 		n.mu.Unlock()
 		n.changed()
 		w.WriteHeader(http.StatusNoContent)
@@ -440,7 +441,7 @@ func (n *Node) startPair(addr string) error {
 		return errors.New("この PC 自身のアドレスです")
 	}
 	if mine > 0 && rep.Members > 0 {
-		return errors.New("両方の PC に登録済みのデバイスがあります。どちらかの PC の設定で「接続をリセット」を選択してから、もう一度接続してください")
+		return errors.New("両方の Desk に、すでにほかのデバイスがあります。どちらかの PC の設定で「Desk から抜ける」を選択してから、もう一度お試しください")
 	}
 	give := pairGive(mine, rep.Members)
 	secret, err := pairSecret(k, rep.Pub, nonce, rep.Nonce)
@@ -537,6 +538,8 @@ func (n *Node) finishPair(p *pairOut) {
 	p.state = "sending"
 	if !p.give {
 		n.applyBundle(p.bundle)
+		// いま話した相手なので、次の知らせを待たずにオンラインと出す。
+		n.peerLocked(p.hostID).lastSeen = time.Now()
 		p.state = "done"
 		n.mu.Unlock()
 		n.changed()
@@ -553,6 +556,7 @@ func (n *Node) finishPair(p *pairOut) {
 	if ok {
 		p.state = "done"
 		n.cfg.Peers[p.hostID] = &Peer{ID: p.hostID, Name: p.name, Kind: p.kind, Addr: p.addr, AutoCopy: true}
+		n.peerLocked(p.hostID).lastSeen = time.Now()
 		delete(n.found, p.hostID)
 		n.save()
 	} else {
