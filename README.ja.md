@@ -43,22 +43,22 @@
 
 ![メモをタブで開いた画面](docs/images/editor-ja.webp)
 
-## 入れ方
+## インストール
 
-Mac のターミナルで流す。
+Mac のターミナルで実行する。
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/akikisai/localdesk/main/install.sh | bash
 ```
 
-Windows の PowerShell かコマンドプロンプトで流す。
+Windows の PowerShell かコマンドプロンプトで実行する。
 
 ```powershell
 powershell -c "irm https://raw.githubusercontent.com/akikisai/localdesk/main/install.ps1 | iex"
 ```
 
-アプリが入って起動する。
-iPhone にアプリは入れない。PC の画面に出る QR コードをカメラで読み、通信を暗号化するための証明書だけを入れる。
+アプリがインストールされ、起動する。
+iPhone にアプリは不要だ。PC の画面に出る QR コードをカメラで読み、通信を暗号化するための証明書だけをインストールする。
 
 1. 起動した PC で、名前と保存するフォルダを決める
 2. 1 台目の PC では「新しい Desk を作る」、2 台目からは「すでにある Desk に参加する」を選ぶ
@@ -72,18 +72,18 @@ Desk は、つないだデバイスで一緒に使う共有フォルダを指す
 
 ## 更新
 
-新しいバージョンが出ると画面の上に知らせが出るので、「更新」を押す。
+新しいバージョンが出ると画面の上に通知が出るので、「更新」を押す。
 LocalDesk が数秒で開き直し、ファイルとデバイスの登録はそのまま残る。「設定」の「更新を確認」からも更新できる。
 
 1.1.0 までのバージョンにはこのボタンが無いので、コマンドで更新する。ボタンで更新できなかったときも、同じコマンドを使う。
 
-Mac のターミナルで流す。
+Mac のターミナルで実行する。
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/akikisai/localdesk/main/install.sh | bash
 ```
 
-Windows の PowerShell かコマンドプロンプトで流す。
+Windows の PowerShell かコマンドプロンプトで実行する。
 
 ```powershell
 powershell -c "irm https://raw.githubusercontent.com/akikisai/localdesk/main/install.ps1 | iex"
@@ -91,26 +91,26 @@ powershell -c "irm https://raw.githubusercontent.com/akikisai/localdesk/main/ins
 
 更新は PC ごとに行う。iPhone での操作は不要だ。
 
-## 削除
+## アンインストール
 
-Mac のターミナルで流す。
+Mac のターミナルで実行する。
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/akikisai/localdesk/main/uninstall.sh | bash
 ```
 
-Windows の PowerShell かコマンドプロンプトで流す。
+Windows の PowerShell かコマンドプロンプトで実行する。
 
 ```powershell
 powershell -c "irm https://raw.githubusercontent.com/akikisai/localdesk/main/uninstall.ps1 | iex"
 ```
 
 アプリ、設定、デバイスの登録を消し、共有フォルダの中のファイルは残す。
-iPhone に証明書を入れていた場合は、「設定」の「一般」から「VPN とデバイス管理」を開き、「LocalDesk」を削除する。
+iPhone に証明書をインストールしていた場合は、「設定」の「一般」から「VPN とデバイス管理」を開き、「LocalDesk」を削除する。
 
 ## 仕組み
 
-PC にはアプリを入れ、iPhone はブラウザーで `https://localdesk.local` を開く。
+PC にはアプリをインストールし、iPhone はブラウザーで `https://localdesk.local` を開く。
 ファイルの実体は各 PC の普通のフォルダにあり、アプリを消しても残る。
 
 ![iPhone、Mac、Windows が同じ Wi-Fi の中でつながる図](docs/images/flow-ja.webp)
@@ -126,25 +126,25 @@ PC にはアプリを入れ、iPhone はブラウザーで `https://localdesk.lo
 | 保存先 | 書類の中の `LocalDesk`。別のフォルダにも変えられる |
 | 通信 | 同じ Wi-Fi の中だけで、HTTPS で暗号化する |
 | 更新の確認 | GitHub に最新のバージョンを問い合わせる。ファイルやデバイスの情報は送らず、設定で止められる |
-| 登録 | PC に出る番号を入力したデバイスだけが使える |
+| 登録 | PC に出る確認コードを入力したデバイスだけが使える |
 | 閲覧できる書類 | PDF は Mac か Windows、Word、Excel、PowerPoint、Pages、Numbers、Keynote は Mac が起動しているときに開ける |
 | 同期する時間 | 両方の PC が起動している間 |
 | ゴミ箱 | 7 日間、どのデバイスからでも復元できる |
 | 同じ名前のファイル | 両方残す、置き換える、スキップから選ぶ。置き換えた元のファイルもゴミ箱に残る |
-| 画面の言語 | 日本語、英語、中国語（簡体字）。端末の言語に合わせ、設定でも変えられる |
+| 画面の言語 | 日本語、英語、中国語（簡体字）。デバイスの言語に合わせ、設定でも変えられる |
 
 Windows 版は、実機での動作を確認している途中である。
 
 ## 知っておくこと
 
-- 開発者の登録をしていないので、[Releases](https://github.com/akikisai/localdesk/releases) の zip をブラウザーで落として開くと警告が出る
+- 開発者の登録をしていないので、[Releases](https://github.com/akikisai/localdesk/releases) の zip をブラウザーでダウンロードして開くと警告が出る
     - Mac は「システム設定」の「プライバシーとセキュリティ」で「このまま開く」を押す
     - Windows は「詳細情報」から「実行」を選ぶ
-- 会社の PC では、私物のアプリを入れてよいかを先に確かめる
+- 会社の PC では、個人のアプリをインストールしてよいかを先に確かめる
 
 ## 開発
 
-Go の標準ライブラリと、Mac の窓だけ Swift で作っている。
+Go の標準ライブラリと、Mac のウインドウだけ Swift で作っている。
 [mise](https://mise.jdx.dev/) と Xcode のコマンドラインツールを使い、次のコマンドで `dist/` に配布物ができる。
 
 ```bash
@@ -156,22 +156,22 @@ Go の標準ライブラリと、Mac の窓だけ Swift で作っている。
 ```text
 cmd/localdesk/      本体の起動
 internal/           ファイル名、QR コード、証明書、OS ごとの違いなど、役割ごとのパッケージ
-    store/          共有フォルダの中身と記録、併合、ゴミ箱
+    store/          共有フォルダの中身と記録、結合、ゴミ箱
     server/         PC どうしの同期と、画面や iPhone に見せる HTTP
 web/                画面（HTML、CSS、JavaScript）と 3 言語の文
-packaging/mac/      Mac の窓（Swift）とアプリの情報
+packaging/mac/      Mac のウインドウ（Swift）とアプリの情報
 assets/             アプリのアイコン
 scripts/            組み立てと公開
 docs/               使い方と画像
 ```
 
-テストは次のコマンドで流す。
+テストは次のコマンドで実行する。
 
 ```bash
 mise exec go@1.27.3 -- go test -race ./...
 ```
 
-新しい版は、commit したあとで版を指定して公開する。
+新しいバージョンは、commit したあとで番号を指定して公開する。
 
 ```bash
 ./scripts/release.sh 1.2.0

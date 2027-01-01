@@ -2,40 +2,40 @@
 
 [简体中文](guide.zh-CN.md) | **English** | [日本語](guide.ja.md)
 
-## Put your PCs on the same Desk
+## Put your computers on the same Desk
 
 A Desk is a shared folder that all your connected devices use together.
-No PC is in charge, so you can start from any of them.
+No computer is in charge, so you can start from any of them.
 
-1. On the first PC, choose a name and a folder, then click "Create Desk"
-2. On the second PC, choose a name and a folder, then click "Join" next to the first PC under "Join an existing Desk"
+1. On the first computer, choose a name and a folder, then click "Create Desk"
+2. On the second computer, choose a name and a folder, then click "Join" next to the first computer under "Join an existing Desk"
 3. Check that both screens show the same number, then click "Numbers match" on both
 
-Files that were already on either PC are combined, and both PCs get all of them.
-For a third PC, connect it to any one of the others and it joins the same Desk.
+Files that were already on either computer are combined, and both computers get all of them.
+For a third computer, connect it to any one of the others and it joins the same Desk.
 
-If both PCs are already in use, connect them from "Nearby computers" on the left.
+If both computers are already in use, connect them from "Nearby computers" on the left.
 The button says "Join" when your Desk has no other devices, and "Invite" when it does.
-Two Desks that both have other devices cannot be combined. On one of the PCs, open "Settings" and click "Leave this Desk".
+Two Desks that both have other devices cannot be combined. On one of the computers, open "Settings" and click "Leave this Desk".
 
 ## Link an iPhone
 
-One certificate on the iPhone works for every linked PC.
+One certificate on the iPhone works for every linked computer.
 
-1. On a PC, open "Add device", choose "Add an iPhone", scan the QR code with the iPhone camera, and open it in Safari
+1. On a computer, open "Add device", choose "Add an iPhone", scan the QR code with the iPhone camera, and open it in Safari
     - Chrome and other browsers cannot install the certificate
 2. Follow the steps on screen to install the certificate and trust it
-3. Open LocalDesk and enter the number shown on the PC
+3. Open LocalDesk and enter the code shown on the computer
 4. Add the page to your bookmarks or Home Screen
 
 After that, just open `https://localdesk.local`.
-Whichever PC is running will answer.
+Whichever computer is running will answer.
 
-Safari and Chrome on the same iPhone count as one device, no matter which you register first.
+Safari and Chrome on the same iPhone count as one device, no matter which you link first.
 iOS does not tell browsers the name of the device, so it starts out as "iPhone".
-You can rename it on the PC under "Settings", "Registered devices".
+You can rename it on the computer under "Settings", "Linked devices".
 
-## Using it on a PC
+## Using it on a computer
 
 It works much like Finder.
 
@@ -49,7 +49,7 @@ It works much like Finder.
 | Create a folder, txt or md | Right-click an empty area |
 | Move into a folder | Drag onto the folder |
 | Pass to the desktop or another app | Drag it out of the window (the original stays) |
-| Copy and paste | ⌘C and ⌘V (Ctrl on Windows). Also works with Finder and Explorer |
+| Copy and paste | ⌘C and ⌘V (Ctrl on Windows). Also works with Finder and File Explorer |
 | Go back | ⌘[ (Alt + ← on Windows) |
 | Delete | Select, then press ⌘ + delete (Delete on Windows) |
 
@@ -82,10 +82,10 @@ Changes are saved when you stop typing and sent to your other devices.
 
 ## Document preview
 
-PDF, Word, Excel, PowerPoint, Pages, Numbers and Keynote files open in place on both the iPhone and PCs.
+PDF, Word, Excel, PowerPoint, Pages, Numbers and Keynote files open in place on both the iPhone and computers.
 Pinch, or use "+" and "−" at the bottom right, to zoom.
 
-- A PC turns the pages into images or HTML, so the iPhone needs no extra app
+- A computer turns the pages into images or HTML, so the iPhone needs no extra app
 - PDF files can be converted by a Mac or a Windows PC
 - Other formats can be converted only by a Mac, so a Mac that has the same file must be running
 - PDF files with a password cannot be shown
@@ -99,12 +99,12 @@ If you reuse the name of a deleted file, the old one stays in the list with a nu
 ## Display language
 
 The app is available in Japanese, English and Simplified Chinese, and follows the language of each device at first.
-Change it in "Settings" on a PC, or with "Language" in the menu on the iPhone. Each device remembers its own choice.
+Change it in "Settings" on a computer, or with "Language" in the menu on the iPhone. Each device remembers its own choice.
 
 ## The tour
 
 The first time you open LocalDesk, a tour dims the screen and points out one part at a time.
-Press Esc or "Skip" to end it, and open it again from "How to use" on the left, or from "Show the tour again" in "Settings" on a PC.
+Press Esc or "Skip" to end it, and open it again from "Help" on the left, or from "Show the tour again" in "Settings" on a computer.
 
 ## Updating
 
@@ -113,26 +113,26 @@ Click "Update" to download the new version, verify it, replace the app and reope
 
 - "Later" hides the notice until the next version. To update before then, open "Version" in Settings
 - Turn off "Check for new versions automatically" in Settings to stop contacting GitHub
-- Update each PC separately. Syncing keeps working while the versions differ
+- Update each computer separately. Syncing keeps working while the versions differ
 - If you are asked to allow incoming connections after an update, click Allow
 
 ## Good to know
 
 - Closing: on the Mac, the app keeps running after you close the window and stops when you quit. On Windows, it stops when you close the window
-- Deleting: the file is removed from every PC and stays in the trash for 7 days
-    - If you delete it directly in Finder or Explorer, that PC puts it in its own trash
-- Sync: runs only while both PCs are on
-- Files changed on two PCs: one version is kept under a name such as "note (PC name).md"
+- Deleting: the file is removed from every computer and stays in the trash for 7 days
+    - If you delete it directly in Finder or File Explorer, that computer puts it in its own trash
+- Sync: runs only while both computers are on
+- Files changed on two computers: one version is kept under a name such as "note (computer name).md"
 - Not shared: files whose names start with a dot, and unfinished downloads
 - Names Windows cannot use: a name with `:` or `?` given on a Mac does not reach Windows. Fix it from the notice in the app
-- Free space: a PC without enough space stops receiving and resumes when there is room
+- Free space: a computer without enough space stops receiving and resumes when there is room
 - Sending from the iPhone: keep the browser open until it finishes
 
 ## If devices cannot connect
 
 - Check that they are on the same Wi-Fi. Guest networks often block devices from reaching each other
 - Check that your firewall allows incoming connections for LocalDesk
-- If a PC is missing from the list, click "Search more widely". If it still does not appear, enter its address by hand
+- If a computer is missing from the list, click "Scan the network". If it still does not appear, enter its address by hand
 - If you use a VPN, turn it off for now
 - If `localdesk.local` does not open, use the QR code
 

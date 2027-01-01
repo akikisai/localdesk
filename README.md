@@ -22,11 +22,11 @@
 
 ## 能做什么
 
-- 照片和视频：在 iPhone 上多选后一次发送，也能把电脑里的照片一次存进 iPhone 的“照片”
+- 照片和视频：在 iPhone 上多选后一次发送，也能把电脑里的照片批量保存到 iPhone 相册
 - 电脑之间同步：文件放进一台电脑的文件夹，其他电脑会自动收到
 - 查看文档：在 iPhone 上直接打开 PDF、Word、Excel 等文件
 - 编辑笔记：用标签页打开 txt 和 md，写完后其他设备也会更新
-- 操作和访达一样：支持拖动、右键、复制粘贴，也能直接拖到桌面
+- 和电脑自带的文件管理器一样操作：支持拖动、右键、复制粘贴，也能直接拖到桌面
 
 <table>
 <tr>
@@ -35,7 +35,7 @@
 <td align="center" width="33%"><img src="docs/images/phone-home-zh.webp" width="250" alt="知道文件从哪来"></td>
 </tr>
 <tr>
-<td align="center" valign="top"><b>一次保存多张</b><br>把选中的照片存进“照片”App</td>
+<td align="center" valign="top"><b>一次保存多张</b><br>把选中的照片保存到手机相册</td>
 <td align="center" valign="top"><b>直接查看文档</b><br>直接打开 PDF 和 Excel</td>
 <td align="center" valign="top"><b>知道文件从哪来</b><br>每个文件都显示是哪台设备添加的</td>
 </tr>
@@ -66,7 +66,7 @@ iPhone 不需要安装 App，用相机扫描电脑上显示的二维码，再添
 4. iPhone 通过“添加设备”显示的二维码加入
 
 Desk 是已连接的设备共同使用的共享文件夹。没有主电脑之分，从哪一台操作都可以。
-首次启动时会用气泡提示依次介绍用法，之后也可以从“使用指南”再次查看。
+首次启动时会显示新手引导，之后也可以从“使用指南”再次查看。
 
 详细步骤请看[使用说明](docs/guide.zh-CN.md)。
 
@@ -105,7 +105,7 @@ Windows 在 PowerShell 或命令提示符里运行：
 powershell -c "irm https://raw.githubusercontent.com/akikisai/localdesk/main/uninstall.ps1 | iex"
 ```
 
-会删除应用、设置和设备登记信息，共享文件夹里的文件会保留。
+会删除应用、设置和已添加设备的信息，共享文件夹里的文件会保留。
 如果在 iPhone 上安装过证书，请在“设置”→“通用”→“VPN 与设备管理”中删除“LocalDesk”。
 
 ## 工作方式
@@ -122,22 +122,22 @@ powershell -c "irm https://raw.githubusercontent.com/akikisai/localdesk/main/uni
 | 项目 | 内容 |
 |---|---|
 | 电脑 | macOS 12 及以上（Intel、Apple 芯片），Windows 10 及以上 |
-| 手机 | iPhone（用 Safari 登记，之后也可以用 Chrome） |
+| 手机 | iPhone（首次用 Safari 添加，之后也可以用 Chrome） |
 | 保存位置 | “文稿”（Windows 为“文档”）里的 `LocalDesk`，可以改成其他文件夹 |
 | 通信 | 只在同一个 Wi-Fi 内进行，用 HTTPS 加密 |
 | 检查更新 | 向 GitHub 查询最新版本，不发送文件或设备的信息，可以在设置中关闭 |
-| 登记 | 只有输入了电脑上所显示数字的设备才能使用 |
+| 访问权限 | 只有输入了电脑上所显示验证码的设备才能使用 |
 | 文档预览 | PDF 需要 Mac 或 Windows 正在运行；Word、Excel、PowerPoint、Pages、Numbers、Keynote 需要 Mac 正在运行 |
 | 同步时间 | 两台电脑都开着的时候 |
-| 废纸篓 | 7 天内可以在任何设备上恢复 |
-| 同名文件 | 可选择保留两者、替换或跳过，被替换的文件也会留在废纸篓 |
+| 回收站 | 7 天内可以在任何设备上恢复 |
+| 同名文件 | 可选择保留两者、替换或跳过，被替换的文件也会留在回收站 |
 | 界面语言 | 日语、英语、简体中文，默认跟随设备语言，也可以在设置中更改 |
 
 Windows 版仍在实机测试中。
 
 ## 注意事项
 
-- 应用没有在 Apple 和 Microsoft 登记开发者，用浏览器从 [Releases](https://github.com/akikisai/localdesk/releases) 下载 zip 再打开时会出现警告
+- 应用没有在 Apple 和 Microsoft 注册开发者，用浏览器从 [Releases](https://github.com/akikisai/localdesk/releases) 下载 zip 再打开时会出现警告
     - Mac：在“系统设置”的“隐私与安全性”里点击“仍要打开”
     - Windows：点击“更多信息”，再选择“仍要运行”
 - 在公司电脑上安装前，请先确认是否允许安装个人应用
@@ -156,7 +156,7 @@ Windows 版仍在实机测试中。
 ```text
 cmd/localdesk/      程序的启动
 internal/           文件名的整理、二维码、证书、各系统的差异等，按功能划分的包
-    store/          共享文件夹的内容与记录、合并、废纸篓
+    store/          共享文件夹的内容与记录、合并、回收站
     server/         电脑之间的同步，以及提供给界面和 iPhone 的 HTTP
 web/                网页界面（HTML、CSS、JavaScript）与三种语言的文字
 packaging/mac/      Mac 窗口（Swift）和应用信息
