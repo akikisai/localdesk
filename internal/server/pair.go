@@ -445,7 +445,7 @@ func (n *Node) startPair(addr string) error {
 		return errors.New("この PC 自身のアドレスです")
 	}
 	if mine > 0 && rep.Members > 0 {
-		return errors.New("両方の Desk に、すでにほかのデバイスがあります。どちらかの PC の設定で「Desk から抜ける」を選択してから、もう一度お試しください")
+		return errors.New("両方の Desk に、すでにほかのデバイスがあります。どちらかの PC の設定で「Desk から退出」を選択してから、もう一度お試しください")
 	}
 	give := pairGive(mine, rep.Members)
 	secret, err := pairSecret(k, rep.Pub, nonce, rep.Nonce)

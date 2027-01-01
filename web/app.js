@@ -252,7 +252,7 @@ function renderBar(seg, down) {
     el('button', { class: 'btn', disabled: !canMake(), onclick: e => dropMenu(e, makeItems()) }, svg(icon('plus', 18)), T('新規'), down()),
     el('i', { class: 'vr' }),
     S.local ? b('copy', T('コピー'), none, () => copyFiles(list), 'ic') : null,
-    S.local ? b('paste', T('ペースト'), !canMake(), pasteFiles, 'ic') : null,
+    S.local ? b('paste', T('貼り付け'), !canMake(), pasteFiles, 'ic') : null,
     b('pen', T('名前を変更'), !one, () => rename(list[0])),
     b('down', T('ダウンロード'), none, () => download(list)),
     b('trash', T('削除'), none, () => remove(list), 'bad'),
@@ -748,7 +748,7 @@ function blankMenu(ev) {
   const local = S.local && !ui.trash;
   menuAt(ev.clientX, ev.clientY, [
     ...(canMake() ? [...makeItems(), '-'] : []),
-    S.local && canMake() ? { icon: 'paste', label: T('ペースト'), key: mac ? '⌘V' : 'Ctrl+V', act: pasteFiles } : null,
+    S.local && canMake() ? { icon: 'paste', label: T('貼り付け'), key: mac ? '⌘V' : 'Ctrl+V', act: pasteFiles } : null,
     ui.trash ? null : { icon: 'up', label: T('アップロード'), act: () => $('pick').click() },
     local ? { icon: 'folder', label: T('フォルダを開く'), act: () => attempt(() => api('/api/reveal', { Path: ui.dir })) } : null,
     ui.trash ? { icon: 'trash', label: T('ゴミ箱を空にする'), bad: true, off: !S.trash.length, act: emptyTrash } : null,
@@ -1250,8 +1250,8 @@ function chooseOne(c, can, rest) {
     const all = el('input', { type: 'checkbox' });
     const row = (label, f) => el('div', {}, svg(fileIcon(f.dir ? 'folder' : isImg(c.name) ? 'image' : isVid(c.name) ? 'video' : 'doc', 30)),
       el('span', { class: 'grow' }, T(label), el('small', {}, [f.dir ? T('フォルダ') : size(f.size || 0), !f.dir && f.mtime ? when(f.mtime, true) : ''].filter(Boolean).join(lang === 'en' ? ', ' : '、'))));
-    const label = { both: '両方残す', replace: '置き換える', merge: 'まとめる', skip: 'スキップ' };
-    const note = can.includes('replace') ? '置き換えた元のファイルは、7 日以内であればゴミ箱から復元できます。' : can.includes('merge') ? 'まとめると、フォルダの中身を 1 つにします。中に同じ名前のファイルがあっても、消えません。' : '';
+    const label = { both: '両方残す', replace: '置き換える', merge: '結合', skip: 'スキップ' };
+    const note = can.includes('replace') ? '置き換えた元のファイルは、7 日以内であればゴミ箱から復元できます。' : can.includes('merge') ? '結合すると、フォルダの中身を 1 つにします。中に同じ名前のファイルがあっても、消えません。' : '';
     dialog(T('同じ名前の項目があります'), [
       el('p', {}, T('「{0}」は、{1}にすでにあります。', c.name, c.dir ? T('「{0}」', base(c.dir)) : T('ホーム'))),
       el('div', { class: 'rowlist' }, row(T('いまある項目'), c.old), row(T('追加する項目'), c.neu)),
@@ -1283,13 +1283,13 @@ function addDevice(first) {
       const code = el('div', { class: 'code' }, r.code.slice(0, 3) + ' ' + r.code.slice(3));
       const n = S.devices.length;
       body.replaceChildren(el('div', { class: 'invite' }, el('div', { class: 'qr', html: r.qr }),
-        el('ol', { class: 'steps' }, el('li', {}, T('iPhone を、この PC と同じ Wi-Fi に接続します。')), el('li', {}, T('カメラで QR コードを読み取り、Safari で開きます。')), el('li', {}, T('画面の案内に沿って、証明書をインストールします。')), el('li', {}, T('下の番号を入力します。')), el('li', {}, T('開いたページを、ブックマークまたはホーム画面に追加します。')))),
+        el('ol', { class: 'steps' }, el('li', {}, T('iPhone を、この PC と同じ Wi-Fi に接続します。')), el('li', {}, T('カメラで QR コードを読み取り、Safari で開きます。')), el('li', {}, T('画面の案内に沿って、証明書をインストールします。')), el('li', {}, T('下の確認コードを入力します。')), el('li', {}, T('開いたページを、ブックマークまたはホーム画面に追加します。')))),
       el('div', { class: 'box' }, code, el('p', { class: 'sub', style: 'text-align:center' }, T('10 分間有効です。1 回だけ使用できます。'))),
       el('p', { class: 'sub' }, T('読み取れない場合: {0}', r.url)),
       el('p', { class: 'sub' }, T('次回からのアドレス: {0}', r.name)), troubles());
       live = () => {
         if (S.devices.length > n) { onState.delete(live); $('dlg').close(); toast(T('「{0}」を追加しました', S.devices.at(-1).name)); }
-        else if (!S.inviteActive) { onState.delete(live); body.replaceChildren(el('p', {}, T('この番号は使用済みか、期限切れです。')), el('button', { class: 'btn', onclick: () => show('phone') }, T('新しい番号を発行'))); }
+        else if (!S.inviteActive) { onState.delete(live); body.replaceChildren(el('p', {}, T('この確認コードは使用済みか、期限切れです。')), el('button', { class: 'btn', onclick: () => show('phone') }, T('新しい確認コードを発行'))); }
       };
       await load();
       onState.add(live);
@@ -1302,7 +1302,7 @@ function addDevice(first) {
 
 // つながらないときに、上から順に確かめてもらうこと。
 const troubles = () => el('details', { class: 'help' }, el('summary', {}, T('つながらないとき')), el('ul', {},
-  el('li', {}, T('両方を同じ Wi-Fi に接続します。来客用の Wi-Fi は、機器どうしの通信を止めていることがあります。')),
+  el('li', {}, T('両方を同じ Wi-Fi に接続します。ゲスト用の Wi-Fi は、デバイスどうしの通信を止めていることがあります。')),
   el('li', {}, T('VPN を使っている場合は、一時的にオフにします。')),
   el('li', {}, T('Windows では、Wi-Fi のプロパティでネットワークの種類を「プライベート」にします。')),
   el('li', {}, T('Mac では、「システム設定」→「プライバシーとセキュリティ」→「ローカルネットワーク」で LocalDesk をオンにします。'))));
@@ -1316,9 +1316,9 @@ async function pcTab(body) {
     deep.textContent = T('探しています');
     await attempt(() => api('/api/pair/search', {}));
     deep.disabled = false;
-    deep.textContent = T('くわしく探す');
+    deep.textContent = T('範囲を広げて検索');
     if (!S.found.length) toast(T('見つかりませんでした'));
-  } }, T('くわしく探す'));
+  } }, T('範囲を広げて検索'));
   const inp = el('input', { class: 'text', placeholder: T('例: 192.168.1.10') });
   onState.delete(pcLive);
   pcLive = () => { list.replaceChildren(S.found.length ? nearList() : el('div', { class: 'box' }, T('近くの PC を探しています。'))); };
@@ -1500,10 +1500,10 @@ function settings() {
     el('label', { class: 'sw' }, auto, el('span', {}, T('ほかのデバイスのファイルを、この PC にも保存'), el('small', {}, T('オフにすると一覧だけを表示し、開くときに取得します。')))),
     others.length ? el('div', { class: 'field' }, el('b', {}, T('登録済みのデバイス')), el('div', { class: 'rowlist' }, others.map(d => el('div', {}, devIcon(d, 24), el('span', { class: 'grow' }, d.name, el('small', {}, d.online ? T('{0}、オンライン', T(kindLabel[d.kind])) : T('{0}、オフライン', T(kindLabel[d.kind])))),
       d.pc ? null : el('button', { class: 'btn', type: 'button', onclick: () => renameDevice(d) }, T('名前を変更')),
-      d.pc && d.online ? null : el('button', { class: 'btn bad', type: 'button', onclick: () => ask(T('登録を解除'), d.pc ? T('「{0}」の登録を解除します。この PC が次に起動すると、再び一覧に表示されます。完全に解除するには、その PC の設定で「Desk から抜ける」を選択してください。', d.name) : T('「{0}」の登録を解除します。このデバイスからはアクセスできなくなります。追加したファイルは残ります。', d.name), T('登録解除'), () => api('/api/devices/remove', { ID: d.id }), true) }, T('登録解除')))))) : null,
+      d.pc && d.online ? null : el('button', { class: 'btn bad', type: 'button', onclick: () => ask(T('登録を解除'), d.pc ? T('「{0}」の登録を解除します。この PC が次に起動すると、再び一覧に表示されます。完全に解除するには、その PC の設定で「Desk から退出」を選択してください。', d.name) : T('「{0}」の登録を解除します。このデバイスからはアクセスできなくなります。追加したファイルは残ります。', d.name), T('登録解除'), () => api('/api/devices/remove', { ID: d.id }), true) }, T('登録解除')))))) : null,
     el('div', { class: 'field' }, el('b', {}, T('使い方の案内')), el('div', {}, el('button', { class: 'btn', type: 'button', onclick: () => { $('dlg').close(); startTour(); } }, T('案内をもう一度見る'))), el('span', { class: 'sub' }, T('画面の各部分を、吹き出しで順に説明します。'))),
     v.box,
-    S.linked ? el('div', {}, el('button', { class: 'btn bad', type: 'button', onclick: () => ask(T('Desk から抜ける'), T('この PC は Desk から抜け、ほかの PC と iPhone から切り離されます。ファイルはこの PC に残ります。iPhone を再び接続するには、証明書の再インストールが必要です。'), T('抜ける'), async () => { await api('/api/group/leave', {}); toast(T('Desk から抜けました')); }, true) }, T('Desk から抜ける'))) : null,
+    S.linked ? el('div', {}, el('button', { class: 'btn bad', type: 'button', onclick: () => ask(T('Desk から退出'), T('この PC は Desk から退出し、ほかの PC と iPhone から切り離されます。ファイルはこの PC に残ります。iPhone を再び接続するには、証明書の再インストールが必要です。'), T('退出'), async () => { await api('/api/group/leave', {}); toast(T('Desk から退出しました')); }, true) }, T('Desk から退出'))) : null,
   ].filter(Boolean), T('保存'), async () => {
     await api('/api/settings', { Name: name.value, Workspace: f.inp.value === S.workspace ? '' : f.inp.value, AutoCopy: auto.checked });
     if (v.auto.checked !== S.autoUpdate) await api('/api/update/auto', { On: v.auto.checked });

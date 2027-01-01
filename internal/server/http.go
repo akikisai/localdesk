@@ -200,10 +200,10 @@ func (n *Node) join(w http.ResponseWriter, r *http.Request) {
 	switch n.checkInvite(strings.TrimSpace(in.Code)) {
 	case "ok":
 	case "wrong":
-		fail(w, http.StatusForbidden, "番号が一致しません")
+		fail(w, http.StatusForbidden, "確認コードが一致しません")
 		return
 	default:
-		fail(w, http.StatusForbidden, "番号の有効期限が切れています。PC の「デバイスを追加」で新しい番号を発行してください")
+		fail(w, http.StatusForbidden, "確認コードの有効期限が切れています。PC の「デバイスを追加」で新しい確認コードを発行してください")
 		return
 	}
 	name := names.Clean(in.Name)

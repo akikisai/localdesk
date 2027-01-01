@@ -182,8 +182,8 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDelegate
       bar.addItem(i)
     }
     add("LocalDesk", [(say("LocalDesk について", "About LocalDesk", "关于 LocalDesk"), #selector(NSApplication.orderFrontStandardAboutPanel(_:)), ""), ("-", nil, ""), (say("LocalDesk を隠す", "Hide LocalDesk", "隐藏 LocalDesk"), #selector(NSApplication.hide(_:)), "h"), (say("LocalDesk を終了", "Quit LocalDesk", "退出 LocalDesk"), #selector(NSApplication.terminate(_:)), "q")])
-    add(say("編集", "Edit", "编辑"), [(say("取り消す", "Undo", "撤销"), Selector(("undo:")), "z"), ("-", nil, ""), (say("カット", "Cut", "剪切"), #selector(NSText.cut(_:)), "x"), (say("コピー", "Copy", "拷贝"), #selector(NSText.copy(_:)), "c"), (say("ペースト", "Paste", "粘贴"), #selector(NSText.paste(_:)), "v"), (say("すべてを選択", "Select All", "全选"), #selector(NSText.selectAll(_:)), "a")])
-    add(say("ウインドウ", "Window", "窗口"), [(say("閉じる", "Close", "关闭"), #selector(NSWindow.performClose(_:)), "w"), (say("しまう", "Minimize", "最小化"), #selector(NSWindow.performMiniaturize(_:)), "m"), (say("読み込み直す", "Reload", "重新载入"), #selector(WKWebView.reload(_:)), "r")])
+    add(say("編集", "Edit", "编辑"), [(say("取り消す", "Undo", "撤销"), Selector(("undo:")), "z"), ("-", nil, ""), (say("カット", "Cut", "剪切"), #selector(NSText.cut(_:)), "x"), (say("コピー", "Copy", "复制"), #selector(NSText.copy(_:)), "c"), (say("ペースト", "Paste", "粘贴"), #selector(NSText.paste(_:)), "v"), (say("すべてを選択", "Select All", "全选"), #selector(NSText.selectAll(_:)), "a")])
+    add(say("ウインドウ", "Window", "窗口"), [(say("閉じる", "Close", "关闭"), #selector(NSWindow.performClose(_:)), "w"), (say("しまう", "Minimize", "最小化"), #selector(NSWindow.performMiniaturize(_:)), "m"), (say("再読み込み", "Reload", "刷新"), #selector(WKWebView.reload(_:)), "r")])
     NSApp.mainMenu = bar
   }
 }

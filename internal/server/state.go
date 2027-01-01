@@ -88,7 +88,7 @@ func (n *Node) setToured(s session) error {
 var words = map[string][3]string{
 	"copy": {" のコピー", " copy", " 的副本"},
 	"shot": {"貼り付けた画像.png", "Pasted image.png", "粘贴的图片.png"},
-	"memo": {"メモ", "Note", "备忘录"},
+	"memo": {"メモ", "Note", "笔记"},
 	"pick": {"共有するフォルダを選択してください", "Choose a folder to share", "请选择要共享的文件夹"},
 }
 

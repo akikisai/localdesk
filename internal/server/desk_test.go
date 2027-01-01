@@ -145,7 +145,7 @@ func TestJoinAfterLeaving(t *testing.T) {
 	addPhone(b, "B のスマホ")
 	b.write("残る.txt", "1")
 	out := b.post("/api/pair/start", map[string]string{"Addr": "127.0.0.1:" + a.httpsPort}, 409)
-	if !strings.Contains(string(out), "Desk から抜ける") {
+	if !strings.Contains(string(out), "Desk から退出") {
 		t.Fatal(string(out))
 	}
 	b.post("/api/group/leave", map[string]any{}, 200)
