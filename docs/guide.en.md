@@ -4,7 +4,7 @@
 
 ## Put your computers on the same Desk
 
-A Desk is a shared folder that all your connected devices use together.
+A Desk is the space your connected devices share.
 No computer is in charge, so you can start from any of them.
 
 1. On the first computer, choose a name and a folder, then click "Create Desk"

@@ -20,7 +20,7 @@
 
 </div>
 
-![LocalDesk showing the same folder on a computer and an iPhone](docs/images/hero-en.webp)
+![LocalDesk on a computer and an iPhone sharing one space](docs/images/hero-en.webp)
 
 ## What you can do
 
@@ -67,7 +67,7 @@ The iPhone needs no app. Scan the QR code shown on your computer and add the cer
 3. Check that both screens show the same number, then click "Numbers match" on both
 4. For an iPhone, click "Add device" and scan the QR code
 
-A Desk is a shared folder that all your connected devices use together. No computer is in charge, so you can start from any of them.
+A Desk is the space your connected devices share. No computer is in charge, so you can start from any of them.
 A short tour points out each part of the screen the first time. Open it again from "Help".
 
 See the [guide](docs/guide.en.md) for the full steps.
