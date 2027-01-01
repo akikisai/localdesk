@@ -2,6 +2,7 @@ import { kindHere, kindLabel } from './kind.js';
 import { icon, device, fileIcon } from './icons.js';
 import { createDocs } from './docs.js';
 import { canRead, reader } from './reader.js';
+import { phrase } from './phrase.js';
 import { createTour } from './tour.js';
 import { T, said, lang, chosen, useLang, fillPage, monthDay, LANGS } from './i18n.js';
 
@@ -188,9 +189,13 @@ function renderSide() {
   }));
   // まだ同じ Desk にいない PC は、つなぎ方が分かるよう一覧の続きに出す。
   const near = S.local ? S.found.slice(0, 3) : [];
+  if (sample === 'joined') $('devices').append(el('div', { class: 'sample' }, el('button', {}, nearIcon({ kind: 'windows' }, 24),
+    el('span', { class: 'nm' }, el('b', {}, T('別の PC')), el('small', {}, T('オンライン'))), el('span', { class: 'tag' }, T('見本')), el('i', { class: 'dot on' }))));
   $('near').replaceChildren(...(near.length ? [el('h2', {}, T('近くの PC')), ...near.map(f => el('button', { title: f.name, onclick: () => joinDialog(f) },
     nearIcon(f, 24), el('span', { class: 'nm' }, el('b', {}, f.name), el('small', {}, T('別の Desk'))), el('span', { class: 'go' }, joinWord()))),
     S.found.length > 3 ? el('button', { class: 'rest', onclick: () => addDevice('pc') }, T('ほか {0} 台', S.found.length - 3)) : ''] : []));
+  if (sample === 'near') $('near').append(el('div', { class: 'sample' }, near.length ? null : el('h2', {}, T('近くの PC')), el('button', {}, nearIcon({ kind: 'windows' }, 24),
+    el('span', { class: 'nm' }, el('b', {}, T('別の PC')), el('small', {}, T('見本'))), el('span', { class: 'go' }, joinWord()))));
   const help = el('button', { class: 'guide', onclick: () => { document.body.classList.remove('menu'); startTour(); } }, svg(icon('help')), T('使い方'));
   $('sidefoot').replaceChildren(...(S.local ? [
     el('button', { class: 'add', onclick: () => addDevice() }, svg(icon('plus')), T('デバイスを追加')),
@@ -1159,6 +1164,7 @@ function dialog(title, body, closed) {
   if (d.open) d.close();
   before?.();
   d.replaceChildren(el('div', { class: 'in' }, el('h3', {}, title, el('button', { class: 'icon', type: 'button', ariaLabel: T('閉じる'), onclick: () => d.close() }, svg(icon('x')))), ...body.filter(Boolean)));
+  phrase(d);
   d.showModal();
   onClose = closed || null;
 }
@@ -1340,14 +1346,37 @@ function greet() {
 
 // ---- 使い方の案内 ----
 
-const tour = createTour({ el, svg, icon });
+// 見本の PC。まだ 1 台しか無くても、追加の流れが目で分かるよう、説明の間だけ置く。
+let sample = '';
+const calm = matchMedia('(prefers-reduced-motion:reduce)');
+const sampleBox = () => [...document.querySelectorAll('.sample')].find(e => e.getBoundingClientRect().height > 0);
+const fold = h => [{ height: '0', opacity: 0 }, { height: h + 'px', opacity: 1 }];
+// 窓が隠れると動きは止まるので、終わらなくても先へ進む。
+const played = a => Promise.race([a.finished.catch(() => {}), new Promise(r => setTimeout(r, 700))]);
+async function stage(to) {
+  if (to === sample) return;
+  const from = sample, old = sampleBox(), top = old?.getBoundingClientRect().bottom;
+  sample = to;
+  const moves = from === 'near' && to === 'joined';
+  if (old && !moves && !calm.matches) await played(old.animate(fold(old.offsetHeight).reverse(), { duration: 320, easing: 'ease', fill: 'forwards' }));
+  if (sample !== to) return;
+  renderSide();
+  onState.forEach(f => f());
+  const e = sampleBox();
+  if (!e || calm.matches) return;
+  // 参加すると、近くの PC からこの Desk の一覧へ移る。照らす場所も一緒に動くよう、待たずに戻る。
+  if (moves && old) played(e.animate([{ transform: `translateY(${top - e.getBoundingClientRect().bottom}px)` }, { transform: 'none' }], { duration: 520, easing: 'cubic-bezier(.3,.7,.2,1)' }));
+  else await played(e.animate(fold(e.offsetHeight), { duration: 320, easing: 'ease' }));
+}
+const tour = createTour({ el, stage });
 const nearStep = () => ({ at: '#near', side: true, title: T('近くに LocalDesk の PC があります'), text: S.linked ? T('「招待」を押すと、この Desk を一緒に使えます。相手の画面から操作しても同じです。') : T('「参加」を押すと、同じ Desk を一緒に使えます。相手の画面から操作しても同じです。') });
 const guide = () => S.local ? [
   { title: T('LocalDesk の使い方'), text: T('Desk は、つないだデバイスで一緒に使う共有フォルダです。使い方を順に案内します。'), label: T('始める') },
   { at: '#content', pad: -4, title: T('ここが Desk の中身です'), text: T('ファイルをドラッグして入れると、つないだすべての PC に届きます。iPhone からも開けます。') },
   { at: '#bar .up, #fab', title: T('ボタンからも追加できます'), text: T('ファイルを選んで追加します。コピーしたファイルや文章は、そのまま貼り付けられます。') },
-  { at: '#devices', side: true, title: T('この Desk を使っているデバイスです'), text: T('親になる PC はありません。どれか 1 台を閉じても、残りの PC で使い続けられます。') },
-  ...(S.found.length ? [nearStep()] : []),
+  { at: '#devices', side: true, title: T('この Desk を使っているデバイスです'), text: S.devices.length > 1 ? T('名前を押すと、そのデバイスから追加したファイルだけを表示します。') : T('今は、この PC だけです。PC や iPhone を追加すると、ここに並びます。') },
+  S.found.length ? nearStep() : { at: '#near', side: true, demo: 'near', title: T('ほかの PC は、ここに出ます'), text: T('同じ Wi-Fi の PC で LocalDesk を起動すると、見本のように出ます。「{0}」を押して、両方の画面の番号を確かめると、つながります。', joinWord()) },
+  { at: '#devices', side: true, demo: 'joined', title: T('つながると、上の一覧に移ります'), text: T('両方の PC に同じファイルが入ります。親になる PC は無いので、片方を閉じても使い続けられます。') },
   { at: '.sidefoot .add', side: true, title: T('PC と iPhone は、ここから追加します'), text: T('PC は一覧から選び、iPhone は QR コードを読み取ります。この Desk のどの PC からでも追加できます。') },
   { at: '#nav button:last-child', side: true, title: T('削除しても、7 日間は戻せます'), text: T('削除したファイルは、どのデバイスからでもゴミ箱で復元できます。') },
   { at: '.sidefoot .guide', side: true, title: T('この案内は、いつでも見られます'), text: T('迷ったときは、ここを押してください。') },
@@ -1355,6 +1384,7 @@ const guide = () => S.local ? [
   { title: T('LocalDesk の使い方'), text: T('PC と同じ Desk を、このデバイスからも使えます。使い方を順に案内します。'), label: T('始める') },
   { at: '#bar .up, #fab', title: T('写真やファイルを送る'), text: T('ここから選ぶと、Desk に入り、PC でも開けます。') },
   { at: '#tools .pickmode', title: T('まとめて保存する'), text: T('「選択」を押してから写真やファイルを選ぶと、このデバイスにまとめて保存できます。') },
+  { at: '#devices', side: true, title: T('この Desk を使っているデバイスです'), text: T('名前を押すと、そのデバイスから追加したファイルだけを表示します。デバイスの追加は、PC の画面から行います。') },
   { at: '#menu', title: T('メニュー'), text: T('デバイスごとの表示、ゴミ箱、言語は、ここから開きます。この案内もここから見られます。') },
 ];
 function startTour() {
@@ -1391,6 +1421,7 @@ function folderField(value, hint) {
       info.textContent = r.same ? hint : r.used ? T('以前に共有していたフォルダです。') : r.files ? T('このフォルダには {0} 件のファイルがあります。すべて共有され、ほかのデバイスからも表示されます。', r.files) : T('この場所に保存します。');
       if (r.files && !r.same) info.className = 'err';
     } catch (e) { info.className = 'err'; info.textContent = e.message; }
+    phrase(info);
   };
   inp.addEventListener('change', look);
   return { box, inp };
@@ -1467,6 +1498,7 @@ async function setupScreen() {
   } }, el('h1', {}, el('img', { src: '/web/icon.png', width: 40, height: 40, alt: '' }), T('LocalDesk へようこそ')),
   el('p', {}, T('同じ Wi-Fi に接続した Mac、Windows、iPhone の間で、ファイルを共有できます。')),
   el('label', { class: 'field' }, el('b', {}, T('この PC の名前')), name, el('span', { class: 'sub' }, T('ファイルの追加元として表示されます。'))), f.box, err, btn));
+  phrase(page);
   document.body.append(page);
 }
 
@@ -1475,15 +1507,17 @@ function deskScreen(page) {
   rest.forEach(e => { e.inert = true; });
   const finish = () => {
     onState.delete(live);
+    tour.close();
     rest.forEach(e => { e.inert = false; });
     page.remove();
     joining = settingUp = false;
     render();
   };
-  const list = el('div');
+  const list = el('div', { class: 'spot' });
   const live = () => {
     if (S.pairOut?.state === 'done' || S.devices.some(d => d.pc && !d.self && d.online)) return finish();
-    list.replaceChildren(S.found.length ? nearList() : el('div', { class: 'box' }, T('使っている PC で LocalDesk を起動すると、ここに表示されます。')));
+    list.replaceChildren(S.found.length ? nearList() : sample === 'pick' ? el('div', { class: 'rowlist sample' }, el('div', {}, nearIcon({ kind: 'windows' }, 24), el('span', { class: 'grow' }, T('{0} の Desk', T('別の PC')), el('small', {}, T('見本'))), el('button', { class: 'btn go', type: 'button' }, T('参加')))) : el('div', { class: 'box' }, T('使っている PC で LocalDesk を起動すると、ここに表示されます。')));
+    phrase(list);
   };
   const card = (art, title, text, ...kids) => el('section', {}, el('div', { class: 'art' }, art), el('h2', {}, title), el('p', {}, text), ...kids);
   const me = () => devIcon(S.host, 44), desk = () => svg(fileIcon('folder', 50));
@@ -1493,8 +1527,13 @@ function deskScreen(page) {
       card([me(), desk()], T('新しい Desk を作る'), T('LocalDesk を使うのが、この PC で初めての場合に選びます。'), el('button', { class: 'btn go', onclick: finish }, T('Desk を作る'))),
       card([me(), desk(), nearIcon({ kind: 'mac' }, 44)], T('すでにある Desk に参加する'), T('ほかの PC で LocalDesk を使っている場合に選びます。'), list, el('button', { class: 'link', onclick: () => addDevice('pc') }, T('表示されないとき')))),
     el('p', { class: 'sub' }, T('どちらを選んでも、PC や iPhone はあとから追加できます。'))));
+  phrase(page);
   onState.add(live);
   live();
+  if (S.tour) tour.run([
+    { at: '.choose section:first-child', title: T('1 台目の PC は、こちら'), text: T('この PC に、新しい共有フォルダを用意します。ほかの PC や iPhone は、あとから追加できます。') },
+    { at: '.choose section:last-child', demo: S.found.length ? '' : 'pick', title: T('2 台目からは、こちら'), text: S.found.length ? T('見つかった PC の「参加」を押すと、その PC と同じ Desk を使えます。') : T('先に使っている PC が、見本のようにここへ出ます。「参加」を押すと、その PC と同じ Desk を使えます。'), label: T('選ぶ') },
+  ]);
 }
 
 // ---- 起動 ----

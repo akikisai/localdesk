@@ -1,7 +1,9 @@
 // 使い方の案内。画面を暗くして説明する場所だけを明るく残し、そばに吹き出しを出す。
 import { T } from './i18n.js';
+import { phrase } from './phrase.js';
 
-export function createTour({ el, svg, icon }) {
+// stage は、説明のために置く見本を出し入れする。見本の動きが終わってから、次の場所を照らす。
+export function createTour({ el, stage }) {
   const box = document.getElementById('tour');
   const hole = el('div', { class: 'hole' }), tip = el('div', { class: 'tip', role: 'document' });
   box.append(hole, tip);
@@ -51,6 +53,8 @@ export function createTour({ el, svg, icon }) {
       if (i >= steps.length) return box.close();
       if (drawer(steps[i])) await new Promise(r => setTimeout(r, 240));
       if (mine !== turn || !box.open) return;
+      await stage(steps[i].demo || '');
+      if (mine !== turn || !box.open) return;
       if (!steps[i].at || find(steps[i])) break;
     }
     at = i;
@@ -61,11 +65,14 @@ export function createTour({ el, svg, icon }) {
       one ? null : el('span', { class: 'sub' }, (i + 1) + ' / ' + steps.length), el('span', { class: 'gap' }),
       last && !one ? null : el('button', { class: 'btn', onclick: () => box.close() }, one ? T('あとで') : T('スキップ')),
       i > 0 ? el('button', { class: 'btn', onclick: () => show(i - 1, -1) }, T('前へ')) : null, next));
+    phrase(tip);
     place();
     next.focus({ preventScroll: true });
   }
 
-  box.addEventListener('close', () => { turn++; document.body.classList.remove('menu'); const f = ended; ended = null; f?.(); });
+  const finish = () => { turn++; document.body.classList.remove('menu'); stage(''); const f = ended; ended = null; f?.(); };
+  // 閉じてすぐ次の案内を始めたときに、前の分の合図で止めてしまわないようにする。
+  box.addEventListener('close', () => { if (!box.open) finish(); });
   box.addEventListener('keydown', e => {
     e.stopPropagation();
     if (steps.length < 2 || (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft')) return;
@@ -77,9 +84,10 @@ export function createTour({ el, svg, icon }) {
   return {
     get on() { return box.open; },
     place,
+    close() { if (box.open) { box.close(); finish(); } },
     // 画面に無いものの説明は数に入れない。引き出しの中のものは、開けば出るので残す。
     run(list, done) {
-      steps = list.filter(s => !s.at || s.side || find(s));
+      steps = list.filter(s => !s.at || s.side || s.demo || find(s));
       if (!steps.length || box.open) return false;
       ended = done || null;
       at = 0;
