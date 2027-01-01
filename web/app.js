@@ -1434,7 +1434,7 @@ async function stage(to) {
 const tour = createTour({ el, stage });
 const nearStep = () => ({ at: '#near', side: true, title: T('近くに別の Desk があります'), text: S.linked ? T('「招待」を押すと、この Desk を一緒に使えます。相手の画面から操作しても同じです。') : T('「参加」を押すと、同じ Desk を一緒に使えます。相手の画面から操作しても同じです。') });
 const guide = () => S.local ? [
-  { title: T('LocalDesk の使い方'), text: T('Desk は、つないだデバイスで一緒に使う共有フォルダです。使い方を順に案内します。'), label: T('始める') },
+  { title: T('LocalDesk の使い方'), text: T('Desk は、つないだデバイスで共有する場所です。使い方を順に案内します。'), label: T('始める') },
   { at: '#content', pad: -4, title: T('ここが Desk の中身です'), text: T('ファイルをドラッグして入れると、つないだすべての PC に届きます。iPhone からも開けます。') },
   { at: '#bar .up, #fab', title: T('ボタンからも追加できます'), text: T('ファイルを選んで追加します。コピーしたファイルや文章は、そのまま貼り付けられます。') },
   { at: '#devices', side: true, title: T('この Desk を使っているデバイスです'), text: S.devices.length > 1 ? T('名前を押すと、そのデバイスから追加したファイルだけを表示します。') : T('今は、この PC だけです。PC や iPhone を追加すると、ここに並びます。') },
@@ -1607,7 +1607,7 @@ function deskScreen(page) {
   const card = (art, title, text, ...kids) => el('section', {}, el('div', { class: 'art' }, art), el('h2', {}, title), el('p', {}, text), ...kids);
   const me = () => devIcon(S.host, 44), desk = () => svg(fileIcon('folder', 50));
   page.replaceChildren(el('div', { class: 'sheet wide' }, el('h1', {}, T('どの Desk を使いますか？')),
-    el('p', {}, T('Desk は、つないだデバイスで一緒に使う共有フォルダです。')),
+    el('p', {}, T('Desk は、つないだデバイスで共有する場所です。')),
     el('div', { class: 'choose' },
       card([me(), desk()], T('新しい Desk を作る'), T('LocalDesk を使うのが、この PC で初めての場合に選びます。'), el('button', { class: 'btn go', onclick: finish }, T('Desk を作る'))),
       card([me(), desk(), nearIcon({ kind: 'mac' }, 44)], T('すでにある Desk に参加する'), T('ほかの PC で LocalDesk を使っている場合に選びます。'), list, el('button', { class: 'link', onclick: () => addDevice('pc') }, T('表示されないとき')))),
