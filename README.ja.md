@@ -7,7 +7,7 @@
 <p><b>同じ Wi-Fi の Mac、Windows、iPhone で、1 つのフォルダを共有するアプリ</b></p>
 
 <p>
-<a href="https://github.com/akikisai/localdesk/releases/latest"><img src="https://img.shields.io/github/v/release/akikisai/localdesk?color=2f5fa8&label=release" alt="release"></a>
+<a href="https://github.com/akikisai/localdesk/releases/latest"><img src="https://img.shields.io/badge/release-v1.1.0-2f5fa8" alt="release"></a>
 <img src="https://img.shields.io/badge/macOS-12%2B-2c3a55" alt="macOS 12+">
 <img src="https://img.shields.io/badge/Windows-10%2B-2c3a55" alt="Windows 10+">
 <img src="https://img.shields.io/badge/iPhone-Safari%20%7C%20Chrome-2c3a55" alt="iPhone: Safari, Chrome">
@@ -174,5 +174,5 @@ mise exec go@1.27.3 -- go test -race ./...
 新しい版は、commit したあとで版を指定して公開する。
 
 ```bash
-./scripts/release.sh 1.0.1
+./scripts/release.sh 1.2.0
 ```

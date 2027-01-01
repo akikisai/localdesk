@@ -11,6 +11,9 @@ me=$(gh api user --jq .login)
 [ "$owner" = "$me" ] || { echo "gh の利用者が $me で、リポジトリの持ち主 $owner と違う" >&2; exit 1; }
 
 mise exec go@1.27.3 -- go test ./...
+# 版を問い合わせて描く札は、公開のあともしばらく古い絵が残るので、README に版を直接書く。
+sed -i '' -E "s#badge/release-v[0-9.]+-#badge/release-v$v-#" README*.md
+git diff --quiet || git commit -qam "docs: README の版を $v にする"
 VERSION=$v ./scripts/build.sh
 (cd dist && shasum -a 256 LocalDesk-mac.zip LocalDesk-windows.zip > SHA256SUMS)
 git push origin HEAD:main
