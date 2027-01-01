@@ -264,6 +264,10 @@ func (s *Store) adopt(it diskItem, hash string, missing map[string]bool) {
 		s.put(n)
 		return
 	}
+	if e != nil && !e.Deleted && it.dir && !e.Have() {
+		// 届いていないファイルと同じ名前のフォルダは、別々に作られたもの。置き換えたと記録すると、ほかの PC がファイルを捨ててしまう。
+		n.Hist, n.Vers = e.Hist, e.Vers
+	}
 	s.spare(p, hash)
 	// 名前の変更と移動は「消えた」と「増えた」に見えるので、中身が同じなら入れた端末を引き継ぐ。
 	if !it.dir {

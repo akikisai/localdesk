@@ -119,3 +119,28 @@ func TestSaveDuringApplyIsKept(t *testing.T) {
 		})
 	}
 }
+
+// 名前だけが届いたファイルと同じ名前のフォルダができても、ファイルの中身を失わない。
+func TestFolderOverPendingFile(t *testing.T) {
+	t.Parallel()
+	a, da := openAs(t, "A")
+	b, db := openAs(t, "B")
+	if _, err := a.Add("", "x", 0, 1, Origin{ID: "A", Name: "A"}, strings.NewReader("1")); err != nil {
+		t.Fatal(err)
+	}
+	b.Merge(a.Snapshot())
+	if err := os.MkdirAll(filepath.Join(db, "x", "y"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	b.Scan()
+	b.Scan()
+	if !a.Merge(b.Snapshot()) {
+		t.Fatal("取り込めない")
+	}
+	if e, _ := a.Get("x"); !e.Dir || e.Deleted {
+		t.Fatalf("フォルダが残っていない: %+v", e)
+	}
+	if got, err := os.ReadFile(filepath.Join(da, "x (A)")); err != nil || string(got) != "1" {
+		t.Fatal("ファイルが別名で残っていない", string(got), err)
+	}
+}
