@@ -30,9 +30,9 @@
 
 <table>
 <tr>
-<td align="center" width="33%"><img src="docs/images/phone-select.webp" width="250" alt="一次保存多张"></td>
-<td align="center" width="33%"><img src="docs/images/phone-pdf.webp" width="250" alt="直接查看文档"></td>
-<td align="center" width="33%"><img src="docs/images/phone-home.webp" width="250" alt="知道文件从哪来"></td>
+<td align="center" width="33%"><img src="docs/images/phone-select-zh.webp" width="250" alt="一次保存多张"></td>
+<td align="center" width="33%"><img src="docs/images/phone-pdf-zh.webp" width="250" alt="直接查看文档"></td>
+<td align="center" width="33%"><img src="docs/images/phone-home-zh.webp" width="250" alt="知道文件从哪来"></td>
 </tr>
 <tr>
 <td align="center" valign="top"><b>一次保存多张</b><br>把选中的照片存进“照片”App</td>
@@ -41,7 +41,7 @@
 </tr>
 </table>
 
-![用标签页打开笔记的界面](docs/images/editor.webp)
+![用标签页打开笔记的界面](docs/images/editor-zh.webp)
 
 目前应用界面只有日语。下面的使用说明会同时写出日语按钮名和中文意思。
 
@@ -88,8 +88,9 @@ iPhone 不需要安装 App，用相机扫描电脑上显示的二维码，再添
 | 登记 | 只有输入了电脑上所显示数字的设备才能使用 |
 | 文档预览 | PDF 需要 Mac 或 Windows 正在运行；Word、Excel、PowerPoint、Pages、Numbers、Keynote 需要 Mac 正在运行 |
 | 同步时间 | 两台电脑都开着的时候 |
-| 回收站 | 7 天内可以在任何设备上恢复 |
-| 界面语言 | 日语 |
+| 废纸篓 | 7 天内可以在任何设备上恢复 |
+| 同名文件 | 可选择保留两者、替换或跳过，被替换的文件也会留在废纸篓 |
+| 界面语言 | 日语、英语、简体中文，默认跟随设备语言，也可以在设置中更改 |
 
 Windows 版仍在实机测试中。
 

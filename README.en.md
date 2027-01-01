@@ -30,9 +30,9 @@
 
 <table>
 <tr>
-<td align="center" width="33%"><img src="docs/images/phone-select.webp" width="250" alt="Save in one go"></td>
-<td align="center" width="33%"><img src="docs/images/phone-pdf.webp" width="250" alt="Read documents"></td>
-<td align="center" width="33%"><img src="docs/images/phone-home.webp" width="250" alt="See where it came from"></td>
+<td align="center" width="33%"><img src="docs/images/phone-select-en.webp" width="250" alt="Save in one go"></td>
+<td align="center" width="33%"><img src="docs/images/phone-pdf-en.webp" width="250" alt="Read documents"></td>
+<td align="center" width="33%"><img src="docs/images/phone-home-en.webp" width="250" alt="See where it came from"></td>
 </tr>
 <tr>
 <td align="center" valign="top"><b>Save in one go</b><br>Put the selected photos into the Photos app</td>
@@ -41,7 +41,7 @@
 </tr>
 </table>
 
-![A note open in a tab](docs/images/editor.webp)
+![A note open in a tab](docs/images/editor-en.webp)
 
 The app itself is in Japanese only for now. The guide below gives the Japanese button names next to the English ones.
 
@@ -89,7 +89,8 @@ Your files live in a normal folder on each PC and stay there even if you remove 
 | Document preview | PDF needs a Mac or Windows PC running. Word, Excel, PowerPoint, Pages, Numbers and Keynote need a Mac running |
 | Sync | Runs while both PCs are on |
 | Trash | Files can be restored from any device for 7 days |
-| App language | Japanese |
+| Same file name | Choose to keep both, replace or skip. A replaced file stays in Trash |
+| App language | Japanese, English, Simplified Chinese. Follows the device, and can be changed in Settings |
 
 The Windows version is still being tested on real hardware.
 

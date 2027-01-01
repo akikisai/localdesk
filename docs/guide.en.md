@@ -2,22 +2,20 @@
 
 [日本語](guide.md) | **English** | [简体中文](guide.zh-CN.md)
 
-The app is in Japanese. Button names are given in Japanese with the meaning next to them.
-
 ## Link two PCs
 
 1. Start the app on both PCs
-2. On either PC, open "デバイスを追加" (Add device), choose "PC", and click "接続" (Connect) next to the other PC
+2. On either PC, open "Add device", choose "PC", and click "Connect" next to the other PC
 3. Check that both screens show the same number, then confirm on both
 
 For a third PC, link it to any one of the others and it joins the whole group.
-Two PCs that both already have registered devices cannot be linked. On the one you do not want to keep, open "設定" (Settings) and click "接続をリセット" (Reset connection).
+Two PCs that both already have registered devices cannot be linked. On the one you do not want to keep, open "Settings" and click "Reset connections".
 
 ## Link an iPhone
 
 One certificate on the iPhone works for every linked PC.
 
-1. On a PC, open "デバイスを追加" (Add device), scan the QR code with the iPhone camera, and open it in Safari
+1. On a PC, open "Add device", scan the QR code with the iPhone camera, and open it in Safari
     - Chrome and other browsers cannot install the certificate
 2. Follow the steps on screen to install the certificate and trust it
 3. Open LocalDesk and enter the number shown on the PC
@@ -28,7 +26,7 @@ Whichever PC is running will answer.
 
 Safari and Chrome on the same iPhone count as one device, no matter which you register first.
 iOS does not tell browsers the name of the device, so it starts out as "iPhone".
-You can rename it on the PC under "設定" (Settings), "登録済みのデバイス" (Registered devices).
+You can rename it on the PC under "Settings", "Registered devices".
 
 ## Using it on a PC
 
@@ -51,14 +49,27 @@ It works much like Finder.
 On Windows, dragging several files out at once makes a zip.
 To keep them separate, copy and paste them instead.
 
+## When a name is already taken
+
+If an item with the same name exists when you add, move or paste, the app asks what to do.
+A file with exactly the same contents is kept as one, without asking.
+
+| Choice | Result |
+|---|---|
+| Keep both | The new one gets a number such as " (2)" |
+| Replace | The new one takes its place, and the old file stays in Trash for 7 days |
+| Merge | The two folders become one. If names clash inside, you choose again |
+| Skip | The item is not added |
+
 ## Editing text
 
 Text files such as txt and md open in tabs, where you can edit them.
 Changes are saved when you stop typing and sent to your other devices.
 
 - The "+" next to the tabs opens a new note right away
-- For md files, switch between "編集" (Edit) and "プレビュー" (Preview)
-- "全文をコピー" (Copy all) lets you paste the text into another app
+- Copy some text and paste it onto the file list to save it as a note
+- For md files, switch between "Edit" and "Preview"
+- "Copy all" lets you paste the text into another app
 - If two devices edit the same file, nothing is overwritten. You choose whether to load the latest version or save yours under another name
 - Text in the old Windows format (Shift_JIS) is read-only
 
@@ -76,6 +87,12 @@ Pinch, or use "+" and "−" at the bottom right, to zoom.
 
 LocalDesk has its own trash, separate from the Mac and Windows ones.
 All devices share the same list, and you can restore a file from any of them within 7 days.
+If you reuse the name of a deleted file, the old one stays in the list with a number added.
+
+## Display language
+
+The app is available in Japanese, English and Simplified Chinese, and follows the language of each device at first.
+Change it in "Settings" on a PC, or with "Language" in the menu on the iPhone. Each device remembers its own choice.
 
 ## Good to know
 
@@ -83,15 +100,18 @@ All devices share the same list, and you can restore a file from any of them wit
 - Deleting: the file is removed from every PC and stays in the trash for 7 days
     - If you delete it directly in Finder or Explorer, that PC puts it in its own trash
 - Sync: runs only while both PCs are on
-- Files changed on two PCs: one version is kept under a name with "（PC name）の版" added
+- Files changed on two PCs: one version is kept under a name such as "note (PC name).md"
 - Not shared: files whose names start with a dot, and unfinished downloads
+- Names Windows cannot use: a name with `:` or `?` given on a Mac does not reach Windows. Fix it from the notice in the app
+- Free space: a PC without enough space stops receiving and resumes when there is room
 - Sending from the iPhone: keep the browser open until it finishes
 
 ## If devices cannot connect
 
 - Check that they are on the same Wi-Fi. Guest networks often block devices from reaching each other
 - Check that your firewall allows incoming connections for LocalDesk
-- If a PC is missing from the list, enter its address by hand
+- If a PC is missing from the list, click "Search more widely". If it still does not appear, enter its address by hand
+- If you use a VPN, turn it off for now
 - If `localdesk.local` does not open, use the QR code
 
 ## Settings and logs

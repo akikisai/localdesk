@@ -30,9 +30,9 @@
 
 <table>
 <tr>
-<td align="center" width="33%"><img src="docs/images/phone-select.webp" width="250" alt="まとめて保存"></td>
-<td align="center" width="33%"><img src="docs/images/phone-pdf.webp" width="250" alt="書類をその場で見る"></td>
-<td align="center" width="33%"><img src="docs/images/phone-home.webp" width="250" alt="どこから来たかが分かる"></td>
+<td align="center" width="33%"><img src="docs/images/phone-select-ja.webp" width="250" alt="まとめて保存"></td>
+<td align="center" width="33%"><img src="docs/images/phone-pdf-ja.webp" width="250" alt="書類をその場で見る"></td>
+<td align="center" width="33%"><img src="docs/images/phone-home-ja.webp" width="250" alt="どこから来たかが分かる"></td>
 </tr>
 <tr>
 <td align="center" valign="top"><b>まとめて保存</b><br>選んだ写真を「写真」に入れる</td>
@@ -41,7 +41,7 @@
 </tr>
 </table>
 
-![メモをタブで開いた画面](docs/images/editor.webp)
+![メモをタブで開いた画面](docs/images/editor-ja.webp)
 
 ## 入れ方
 
@@ -87,7 +87,8 @@ PC にはアプリを入れ、iPhone はブラウザーで `https://localdesk.lo
 | 閲覧できる書類 | PDF は Mac か Windows、Word、Excel、PowerPoint、Pages、Numbers、Keynote は Mac が起動しているときに開ける |
 | 同期する時間 | 両方の PC が起動している間 |
 | ゴミ箱 | 7 日間、どのデバイスからでも復元できる |
-| 画面の言語 | 日本語 |
+| 同じ名前のファイル | 両方残す、置き換える、スキップから選ぶ。置き換えた元のファイルもゴミ箱に残る |
+| 画面の言語 | 日本語、英語、中国語（簡体字）。端末の言語に合わせ、設定でも変えられる |
 
 Windows 版は、実機での動作を確認している途中である。
 
