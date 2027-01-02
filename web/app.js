@@ -554,9 +554,9 @@ async function make(kind) {
 }
 // 書いてすぐ送れるように、名前を聞かずに開く。
 async function memo() {
-  // 作ったものが出ない一覧を見ていたときは、戻ったときに見つかるよう、ホームに切り替える。
-  if (ui.trash || ui.kind === 'media' || ui.q.trim() || ui.dev && ui.dev !== S.me.id) goHome();
-  const dir = canMake() ? ui.dir : '', p = join(dir, freeName(dir, T('メモ'), '.md'));
+  // ほかのタブからは一覧でどのフォルダを開いていたかが見えないので、いつもホームに作る。作ったものが見つかるよう、一覧もホームに戻す。
+  if (ui.dir || !canMake()) goHome();
+  const p = freeName('', T('メモ'), '.md');
   if (!await attempt(() => api('/api/newfile', { Path: p }))) return;
   await load();
   docs.open(p, true);

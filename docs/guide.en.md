@@ -77,7 +77,7 @@ A file with exactly the same contents is kept as one, without asking.
 Text files such as txt and md open in tabs, where you can edit them.
 Changes are saved when you stop typing and sent to your other devices.
 
-- The "+" next to the tabs opens a new note right away
+- The "+" next to the tabs creates a new note in Home and opens it right away
 - Copy some text and paste it onto the file list to save it as a note
 - For md files, switch between "Edit" and "Preview"
 - "Copy all" lets you paste the text into another app
