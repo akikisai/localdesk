@@ -14,6 +14,7 @@
 <img src="https://img.shields.io/badge/Windows-10%2B-2c3a55" alt="Windows 10+">
 <img src="https://img.shields.io/badge/iPhone-Safari%20%7C%20Chrome-2c3a55" alt="iPhone: Safari, Chrome">
 <img src="https://img.shields.io/badge/Go-1.27-4f86d9" alt="Go 1.27">
+<a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-4f86d9" alt="MIT License"></a>
 </p>
 
 <p><b>简体中文</b> | <a href="README.en.md">English</a> | <a href="README.ja.md">日本語</a></p>
@@ -178,3 +179,8 @@ mise exec go@1.27.3 -- go test -race ./...
 ```bash
 ./scripts/release.sh 1.2.0
 ```
+
+## 许可证
+
+本项目采用 [MIT 许可证](LICENSE)。
+只要保留版权声明和许可证原文，任何人都可以自由使用、修改和分发。

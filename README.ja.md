@@ -14,6 +14,7 @@
 <img src="https://img.shields.io/badge/Windows-10%2B-2c3a55" alt="Windows 10+">
 <img src="https://img.shields.io/badge/iPhone-Safari%20%7C%20Chrome-2c3a55" alt="iPhone: Safari, Chrome">
 <img src="https://img.shields.io/badge/Go-1.27-4f86d9" alt="Go 1.27">
+<a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-4f86d9" alt="MIT License"></a>
 </p>
 
 <p><a href="README.md">简体中文</a> | <a href="README.en.md">English</a> | <b>日本語</b></p>
@@ -178,3 +179,8 @@ mise exec go@1.27.3 -- go test -race ./...
 ```bash
 ./scripts/release.sh 1.2.0
 ```
+
+## ライセンス
+
+[MIT ライセンス](LICENSE)で公開している。
+著作権の表示とライセンスの文を残せば、誰でも自由に使い、直し、配れる。

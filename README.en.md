@@ -14,6 +14,7 @@
 <img src="https://img.shields.io/badge/Windows-10%2B-2c3a55" alt="Windows 10+">
 <img src="https://img.shields.io/badge/iPhone-Safari%20%7C%20Chrome-2c3a55" alt="iPhone: Safari, Chrome">
 <img src="https://img.shields.io/badge/Go-1.27-4f86d9" alt="Go 1.27">
+<a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-4f86d9" alt="MIT License"></a>
 </p>
 
 <p><a href="README.md">简体中文</a> | <b>English</b> | <a href="README.ja.md">日本語</a></p>
@@ -178,3 +179,8 @@ Publish a new version after committing:
 ```bash
 ./scripts/release.sh 1.2.0
 ```
+
+## License
+
+LocalDesk is released under the [MIT License](LICENSE).
+Anyone may use, modify and share it, as long as the copyright notice and the license text are kept.
